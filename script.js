@@ -1267,3 +1267,20 @@ render();
 loadInventory(); // Bestand vom Dashboard laden (Fallback: Defaults)
 render();
 })();
+
+/* Beispielprojekte: Umschalter Firma / Privat */
+(() => {
+  const tabs = document.querySelectorAll(".proj-tab");
+  tabs.forEach((tab) => tab.addEventListener("click", () => {
+    tabs.forEach((t) => {
+      const on = t === tab;
+      t.classList.toggle("is-active", on);
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      const panel = document.getElementById(t.getAttribute("aria-controls"));
+      if (panel) {
+        panel.hidden = !on;
+        if (on) panel.querySelectorAll(".reveal").forEach((el) => el.classList.add("in-view"));
+      }
+    });
+  }));
+})();

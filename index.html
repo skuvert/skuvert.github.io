@@ -196,39 +196,78 @@
 </div>
 </div>
 </div>
-<!-- Making-of: ein realer Auftrag von der Skizze bis zum Versand -->
+<!-- Making-of: zwei echte Auftraege (Firma / Privat), umschaltbar ueber die Knoepfe -->
+<div class="proj-switch reveal" role="tablist" aria-label="Beispielprojekt waehlen">
+<button type="button" class="proj-tab is-active" role="tab" aria-selected="true" aria-controls="proj-firma" id="tab-firma"><svg class="icon"><use href="#icon-boxes"/></svg>Firma: 80 Behälter für Lehren</button>
+<button type="button" class="proj-tab" role="tab" aria-selected="false" aria-controls="proj-privat" id="tab-privat"><svg class="icon"><use href="#icon-cube"/></svg>Privat: Kabelorganisator</button>
+</div>
+
+<div class="proj-panel" id="proj-firma" role="tabpanel" aria-labelledby="tab-firma">
+<p class="proj-intro">Für die Lehrlingsabteilung einer Industriefirma: ein Aufbewahrungsbehälter, in dem jede Lehre ihren festen Platz hat. Einmal konstruiert, dann <strong>80 identische Stück</strong> gedruckt und geliefert.</p>
 <div class="making-grid">
 
 <figure class="photo making-item reveal">
 <span class="making-step"><svg class="icon"><use href="#icon-pen"/></svg>01 Skizze</span>
-<img src="img/making-01-skizze.webp" alt="Handskizzen und Konstruktionszeichnungen der Werkzeug-Einlage auf dem Schreibtisch" width="1400" height="1400" loading="lazy" style="object-position: 50% 42%">
+<img src="img/making-01-skizze.webp" alt="Handskizzen und Konstruktionszeichnungen des Behälters für Lehren auf dem Schreibtisch" width="1400" height="1400" loading="lazy" style="object-position: 50% 42%">
 <figcaption><span class="cap-title">Idee &amp; Skizze</span><span class="cap-sub">Masse aufnehmen, Varianten von Hand durchspielen</span></figcaption>
 </figure>
 
 <figure class="photo making-item reveal">
 <span class="making-step"><svg class="icon"><use href="#icon-layers"/></svg>02 CAD</span>
-<img src="img/making-02-cad.webp" alt="Fertiges 3D-Modell der Werkzeug-Einlage in Fusion 360" width="1400" height="1400" loading="lazy">
-<figcaption><span class="cap-title">Konstruktion in Fusion&nbsp;360</span><span class="cap-sub">Parametrisch modelliert, jede Aussparung auf das Werkzeug abgestimmt</span></figcaption>
+<img src="img/making-02-cad.webp" alt="Fertiges 3D-Modell des Behälters für Lehren in Fusion 360" width="1400" height="1400" loading="lazy">
+<figcaption><span class="cap-title">Konstruktion in Fusion&nbsp;360</span><span class="cap-sub">Parametrisch modelliert, jede Aussparung auf die Lehre abgestimmt</span></figcaption>
 </figure>
 
 <figure class="photo making-item reveal">
 <span class="making-step"><svg class="icon"><use href="#icon-printer"/></svg>03 Druck</span>
-<img src="img/making-03-druck.webp" alt="Die Werkzeug-Einlage entsteht Schicht für Schicht auf dem Druckbett" width="1020" height="680" loading="lazy">
+<img src="img/making-03-druck.webp" alt="Der Behälter entsteht Schicht für Schicht auf dem Druckbett" width="1020" height="680" loading="lazy">
 <figcaption><span class="cap-title">Druck auf Bambu Lab</span><span class="cap-sub">Schicht für Schicht, mehrere Stunden Druckzeit</span></figcaption>
 </figure>
 
 <figure class="photo making-item making-item--wide reveal">
 <span class="making-step"><svg class="icon"><use href="#icon-cube"/></svg>04 Finish</span>
-<img src="img/making-04-finish.webp?v=2" alt="Nachbearbeitung der gedruckten Einlage: Stützmaterial wird mit der Zange entfernt" width="1400" height="798" loading="lazy">
+<img src="img/making-04-finish.webp?v=2" alt="Nachbearbeitung des gedruckten Behälters: Stützmaterial wird mit der Zange entfernt" width="1400" height="798" loading="lazy">
 <figcaption><span class="cap-title">Nachbearbeitung von Hand</span><span class="cap-sub">Stützmaterial entfernen, Kanten brechen, Passung prüfen</span></figcaption>
 </figure>
 
 <figure class="photo making-item making-item--wide reveal">
 <span class="making-step"><svg class="icon"><use href="#icon-package"/></svg>05 Versand</span>
-<img src="img/making-05-versand.webp" alt="Die fertigen Einlagen werden geschützt in einen Versandkarton gelegt" width="1400" height="1400" loading="lazy">
+<img src="img/making-05-versand.webp" alt="Die fertigen Behälter werden geschützt in einen Versandkarton gelegt" width="1400" height="1400" loading="lazy">
 <figcaption><span class="cap-title">Versandvorbereitung</span><span class="cap-sub">Geschützt verpackt und bereit für die Post</span></figcaption>
 </figure>
 
+</div>
+</div>
+
+<div class="proj-panel" id="proj-privat" role="tabpanel" aria-labelledby="tab-privat" hidden>
+<p class="proj-intro">Ein runder Kabelorganisator mit Schraubdeckel und Kabelschlitz. Die Dosen lassen sich <strong>beliebig zusammenstecken</strong>, so wächst die Ordnung mit. Den fertigen Organisator findest du unten bei den Beispielen.</p>
+<div class="making-grid">
+
+<figure class="photo making-item making-item--wide reveal">
+<span class="making-step"><svg class="icon"><use href="#icon-pen"/></svg>01 Skizze</span>
+<img src="img/kabel-01-skizze.webp" alt="Konstruktionsskizze des runden Kabelorganisators mit Steckverbindungen am Rand" width="1400" height="933" loading="lazy">
+<figcaption><span class="cap-title">Idee &amp; Skizze</span><span class="cap-sub">Grundform und Steckverbindung festlegen</span></figcaption>
+</figure>
+
+<figure class="photo making-item making-item--wide reveal">
+<span class="making-step"><svg class="icon"><use href="#icon-layers"/></svg>02 CAD</span>
+<img src="img/kabel-02-cad.webp" alt="3D-Modell des Kabelorganisators mit Rautenmuster in Fusion 360" width="1400" height="933" loading="lazy">
+<figcaption><span class="cap-title">Konstruktion in Fusion&nbsp;360</span><span class="cap-sub">Gewinde, Kabelschlitz und Griffmuster modelliert</span></figcaption>
+</figure>
+
+<figure class="photo making-item making-item--wide reveal">
+<span class="making-step"><svg class="icon"><use href="#icon-cube"/></svg>03 Finish</span>
+<img src="img/kabel-03-finish.webp" alt="Nachbearbeitung: die Öffnung im Deckel wird mit einer Klinge entgratet" width="1400" height="933" loading="lazy">
+<figcaption><span class="cap-title">Nachbearbeitung von Hand</span><span class="cap-sub">Kanten entgraten, Gewinde und Passung prüfen</span></figcaption>
+</figure>
+
+<figure class="photo making-item making-item--wide reveal">
+<span class="making-step"><svg class="icon"><use href="#icon-package"/></svg>04 Versand</span>
+<img src="img/kabel-04-verpacken.webp" alt="Kabelorganisatoren werden in Schaumfolie gewickelt und in den Karton gelegt" width="1400" height="933" loading="lazy">
+<figcaption><span class="cap-title">Verpacken</span><span class="cap-sub">In Schaumfolie gewickelt, sicher im Karton</span></figcaption>
+</figure>
+
+</div>
 </div>
 </div>
 </section>
@@ -429,8 +468,8 @@
 <div class="biz-refs">
 <a class="biz-ref glass-card reveal" href="#ablauf">
 <span class="biz-ref-k">Projektbeispiel</span>
-<h3>Werkzeug-Einlagen, von der Skizze bis zum Versand</h3>
-<p>Ein echter Auftrag, Schritt für Schritt dokumentiert. Die Fotos findest du oben im Making-of.</p>
+<h3>80 Behälter für Lehren, von der Skizze bis zum Versand</h3>
+<p>Für die Lehrlingsabteilung einer Industriefirma: ein Design, 80 identische Teile. Alle Schritte mit Fotos findest du oben im Ablauf.</p>
 </a>
 <div class="biz-ref biz-ref--empty glass-card reveal">
 <span class="biz-ref-k">Referenz</span>
