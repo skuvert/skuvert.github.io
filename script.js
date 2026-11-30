@@ -1284,3 +1284,9 @@ render();
     });
   }));
 })();
+
+/* Firmenkarten: oeffnen im Ablauf direkt das passende Beispiel */
+document.querySelectorAll("[data-proj]").forEach((a) => a.addEventListener("click", () => {
+  const tab = document.getElementById("tab-" + a.dataset.proj);
+  if (tab) tab.click();
+}));
