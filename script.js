@@ -506,6 +506,8 @@ stepId: "project", service: null, sizeIdx: null, complexIdx: null,
 name: "", description: "", qty: "1", material: "PLA", colors: [],
 firstName: "", lastName: "", email: "", phone: "", notes: "",
 payment: "link", invoiceConfirmed: false,
+delivery: null, // "pickup" | "ship" – nur bei Druck/Komplett-Paket
+shipCompany: "", shipStreet: "", shipZip: "", shipCity: "", shipCountry: "Schweiz",
 agb: false, sent: false, orderNo: null,
 files: [], // File-Objekte aus dem Datei-Feld (nie per push ändern, immer neu zuweisen)
 attachLink: null, // Link zur Anhang-Seite im Dashboard, sobald hochgeladen
@@ -756,11 +758,67 @@ if (s.attachLink) m += `Link: ${s.attachLink}\n`;
 s.files.forEach((f) => { m += `- ${f.name} (${fmtSize(f.size)})\n`; });
 if (!s.attachLink) m += `(Upload hat nicht geklappt – Dateien folgen separat)\n`;
 }
+m += deliveryMessage();
 m += `\nKONTAKT\n`;
 m += `Name : ${s.firstName} ${s.lastName}\n`;
 m += `E-Mail: ${s.email}\n`;
 if (s.phone) m += `Tel/WA: ${s.phone}\n`;
 m += `\nAGB & Datenschutz akzeptiert: ${s.agb ? "Ja" : "Nein"}\n`;
+return m;
+}
+
+// ===== Lieferung (Abholen / Zusenden) =====
+// Nur bei "Nur 3D-Druck" und "Komplett-Paket" – bei "Nur Design" gibt es nichts zu liefern.
+// Die genaue Abholadresse steht bewusst nicht auf der Website, sie kommt mit dem Angebot.
+const PICKUP_TEXT = "Abholung in 5608 Stetten, nach Absprache";
+const COUNTRIES = [
+{ n: "Schweiz", zip: 4 }, { n: "Liechtenstein", zip: 4 }, { n: "Deutschland", zip: 5 },
+{ n: "Österreich", zip: 4 }, { n: "Frankreich", zip: 5 }, { n: "Italien", zip: 5 },
+];
+function needsDelivery() { return needsPrint(); }
+function zipLen() { const c = COUNTRIES.find((x) => x.n === s.shipCountry); return c ? c.zip : 4; }
+
+function deliveryHtml() {
+if (!needsDelivery()) return "";
+const opt = (key, title, sub) => `<div class="pay-option${s.delivery === key ? " selected" : ""}" data-delivery="${key}">
+<span class="dot"></span><span><strong>${esc(title)}</strong><br><small>${esc(sub)}</small></span>
+</div>`;
+const ship = s.delivery === "ship" ? `
+<div class="rf-field tight">${label("Firma / c/o (optional)")}<input class="rf-input" id="f-shipCompany" value="${esc(s.shipCompany)}" placeholder="Muster AG" autocomplete="organization"></div>
+<div class="rf-field tight">${label("Strasse und Nr.", true)}<input class="rf-input" id="f-shipStreet" value="${esc(s.shipStreet)}" placeholder="Musterstrasse 12" autocomplete="street-address"></div>
+<div class="rf-field tight" style="display:grid;grid-template-columns:minmax(90px, 1fr) minmax(150px, 2fr);gap:16px">
+<div>${label("PLZ", true)}<input class="rf-input" id="f-shipZip" value="${esc(s.shipZip)}" placeholder="${zipLen() === 5 ? "12345" : "5400"}" inputmode="numeric" autocomplete="postal-code"></div>
+<div>${label("Ort", true)}<input class="rf-input" id="f-shipCity" value="${esc(s.shipCity)}" placeholder="Baden" autocomplete="address-level2"></div>
+</div>
+<div class="rf-field tight">${label("Land", true)}<select class="rf-input" id="f-shipCountry">${COUNTRIES.map((c) => `<option${c.n === s.shipCountry ? " selected" : ""}>${c.n}</option>`).join("")}</select></div>` : "";
+return `<div class="rf-field">${label("Lieferung", true)}
+<div class="pay-select">
+${opt("pickup", "Abholen", PICKUP_TEXT + " (gratis)")}
+${opt("ship", "Zusenden", "Per Post, Versandkosten nach Post-Tarif")}
+</div>
+${s.delivery === "pickup" ? `<div class="mat-desc">Die genaue Adresse und einen Termin erhältst du mit dem Angebot.</div>` : ""}
+</div>${ship}`;
+}
+
+function validateDelivery() {
+if (!needsDelivery()) return true;
+if (!s.delivery) { alert("Bitte wähle, ob du die Bestellung abholst oder zugesendet haben möchtest."); return false; }
+if (s.delivery === "ship") {
+if (!s.shipStreet.trim() || !s.shipCity.trim()) { alert("Bitte die Lieferadresse vollständig ausfüllen (Strasse, PLZ, Ort)."); return false; }
+if (!new RegExp(`^\\d{${zipLen()}}$`).test(s.shipZip.trim())) { alert(`Bitte eine gültige ${zipLen()}-stellige PLZ angeben.`); return false; }
+}
+return true;
+}
+
+function deliveryMessage() {
+if (!needsDelivery()) return "";
+let m = `\nLIEFERUNG\n`;
+if (s.delivery === "pickup") return m + `Art     : ${PICKUP_TEXT}\n`;
+m += `Art     : Versand per Post\n`;
+m += `Adresse :\n`;
+if (s.shipCompany.trim()) m += `${s.shipCompany.trim()}\n`;
+m += `${s.shipStreet.trim()}\n${s.shipZip.trim()} ${s.shipCity.trim()}\n`;
+if (s.shipCountry !== "Schweiz") m += `${s.shipCountry}\n`;
 return m;
 }
 
@@ -777,6 +835,7 @@ if (!s.firstName.trim() || !s.lastName.trim()) { alert("Bitte Vor- und Nachname 
 if (!s.email.trim() || !s.email.includes("@")) { alert("Bitte eine gültige E-Mail-Adresse angeben."); return false; }
 if (!s.payment) { alert("Bitte wähle eine Zahlungsmethode."); return false; }
 if (s.payment === "invoice" && !s.invoiceConfirmed) { alert("Bitte bestätige die verbindliche Zahlungszusage für die Rechnung."); return false; }
+if (!validateDelivery()) return false;
 if (!s.agb) { alert("Bitte akzeptiere die AGB und die Datenschutzerklärung, um deine Anfrage zu senden."); return false; }
 return true;
 }
@@ -1076,6 +1135,7 @@ return `<div>
 <div class="rf-field tight">${label("E-Mail", true)}<input class="rf-input" id="f-email" type="email" value="${esc(s.email)}" placeholder="max@example.com"></div>
 <div class="rf-field tight">${label("Telefon / WhatsApp")}<input class="rf-input" id="f-phone" value="${esc(s.phone)}" placeholder="+41 79 000 00 00"></div>
 <div class="rf-field">${label("Weitere Anmerkungen")}<textarea class="rf-input" id="f-notes" placeholder="Preislimit, Wunschdatum, Sonderwünsche …">${esc(s.notes)}</textarea></div>
+${deliveryHtml()}
 ${paySelectHtml()}
 ${attachNoteHtml()}
 <label class="agb-check${s.agb ? " on" : ""}" data-action="toggle-agb">
@@ -1192,6 +1252,12 @@ if (s.payment !== "invoice") s.invoiceConfirmed = false;
 render();
 });
 });
+mount.querySelectorAll("[data-delivery]").forEach((el) => {
+el.addEventListener("click", () => { s.delivery = el.dataset.delivery; render(); });
+});
+const country = mount.querySelector("#f-shipCountry");
+if (country) country.addEventListener("change", (e) => { s.shipCountry = e.target.value; render(); });
+
 const inv = mount.querySelector('[data-action="toggle-invoice"]');
 if (inv) inv.addEventListener("click", (e) => { e.preventDefault(); s.invoiceConfirmed = !s.invoiceConfirmed; render(); });
 
@@ -1238,6 +1304,10 @@ bindText("f-lastName", "lastName");
 bindText("f-email", "email");
 bindText("f-phone", "phone");
 bindText("f-notes", "notes");
+bindText("f-shipCompany", "shipCompany");
+bindText("f-shipStreet", "shipStreet");
+bindText("f-shipZip", "shipZip");
+bindText("f-shipCity", "shipCity");
 
 // Auftragsnummer schon beim Betreten des Kontakt-Schritts im Hintergrund reservieren.
 if (s.stepId === "contact" && !s.orderNo && !s.sent) { reserveOrderNumber(); }
