@@ -845,7 +845,9 @@ if (!validateContact() || s.busy) return;
 await reserveOrderNumber();
 await uploadAttachments();
 const subject = encodeURIComponent(`Neue Bestellung – ${s.orderNo} – ${s.name}`);
-const body = encodeURIComponent(buildMessage(priceRangeText()));
+const message = buildMessage(priceRangeText());
+saveInquiry(message);
+const body = encodeURIComponent(message);
 window.location.href = `mailto:simon.kull@skuvert.ch?subject=${subject}&body=${body}`;
 setTimeout(() => { s.sent = true; render(); }, 700);
 }
@@ -856,9 +858,22 @@ if (!validateContact() || s.busy) return;
 const win = window.open("", "_blank");
 await reserveOrderNumber();
 await uploadAttachments();
-const url = `https://wa.me/41774646298?text=${encodeURIComponent(buildMessage(priceRangeText()))}`;
+const message = buildMessage(priceRangeText());
+saveInquiry(message);
+const url = `https://wa.me/41774646298?text=${encodeURIComponent(message)}`;
 if (win && !win.closed) win.location.href = url; else window.location.href = url;
 setTimeout(() => { s.sent = true; render(); }, 700);
+}
+
+// Kopie der Nachricht ans Dashboard, damit sie dort per Auftragsnummer geladen werden kann.
+// Läuft nebenbei: klappt es nicht, kommt die Anfrage trotzdem per Mail/WhatsApp an.
+function saveInquiry(text) {
+fetch(`${DASHBOARD_URL}/api/anfrage`, {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({ orderNumber: s.orderNo, text }),
+keepalive: true, // läuft weiter, auch wenn die Seite zu WhatsApp wechselt
+}).catch((err) => console.warn("Anfrage nicht ans Dashboard übermittelt", err));
 }
 
 // ===== Anhänge =====
