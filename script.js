@@ -300,7 +300,7 @@ const ORDER_NUMBER_ENDPOINT = "https://script.google.com/macros/s/AKfycbytNMII6E
 // Ist er erreichbar, ersetzen seine Farben die unten hardcodierten Defaults;
 // sonst bleiben die Defaults (MATERIALS) als Fallback bestehen.
 const FILAMENT_ENDPOINT = "https://skuvert-dashboard.vercel.app/api/filament";
-let inventory = null; // { PLA:[{n,h}], PETG:[...], ... } sobald geladen
+let inventory = null; // { PLA:[{n,h,l}], PETG:[...], ... } sobald geladen (l = Vorratsstufe, siehe STOCK_LEVELS)
 
 function loadInventory() {
 if (!FILAMENT_ENDPOINT) return;
@@ -437,6 +437,13 @@ colors: [
 TPU: { desc: "Flexibles, gummiartiges Material – ideal für Schutzhüllen, Dichtungen, Griffstücke und alles was Nachgeben soll.", colors: [{ n: "Schwarz", h: "#1a1a1a" }, { n: "Grau", h: "#9ca3af" }] },
 ABS: { desc: "UV- und wetterbeständig – für Aussenanwendungen, Schilder und alles, was Sonne, Regen und Temperaturwechsel standhält.", colors: [{ n: "Schwarz", h: "#1a1a1a" }, { n: "Weiss", h: "#f0f0f0" }] },
 };
+
+// Grobe Vorratsstufe je Farbe. Das Dashboard liefert nur diese Stufe (l), nie
+// Gramm oder Spulen. Fehlt sie (Fallback-Farben), wird nichts angezeigt.
+const STOCK_LEVELS = { 1: "Nur noch wenig", 2: "Mittlerer Vorrat", 3: "Viel vorrätig" };
+function stockBars(level) {
+return `<span class="stock-bars l${level}" aria-hidden="true">${[1, 2, 3].map((i) => `<i${i <= level ? ' class="on"' : ""}></i>`).join("")}</span>`;
+}
 
 // Effektive Materialliste: vorrätige Farben aus dem Dashboard, sonst Defaults.
 // Beschreibung (desc) bleibt immer statisch aus MATERIALS.
@@ -1090,19 +1097,27 @@ const series = isSeries();
 const desc = mats[s.material].desc;
 const stock = mats[s.material].colors;                 // vorrätig (aus Dashboard-Bestand)
 const order = series ? orderableColors(s.material, stock) : []; // nur Kleinserie: Rest bestellbar
-const swatch = (c) => `<div class="color-swatch-wrap${s.colors.includes(c.n) ? " selected" : ""}" data-color="${esc(c.n)}">
+const swatch = (c) => `<div class="color-swatch-wrap${s.colors.includes(c.n) ? " selected" : ""}" data-color="${esc(c.n)}"${STOCK_LEVELS[c.l] ? ` title="${esc(c.n)}: ${STOCK_LEVELS[c.l]}"` : ""}>
 <div class="color-swatch" style="background:${c.h}"></div>
 <span>${esc(c.n)}</span>
+${STOCK_LEVELS[c.l] ? `${stockBars(c.l)}<span class="sr-stock">${STOCK_LEVELS[c.l]}</span>` : ""}
 </div>`;
+const legend = stock.some((c) => STOCK_LEVELS[c.l])
+? `<div class="stock-legend">${[3, 2, 1].map((l) => `<span>${stockBars(l)}${STOCK_LEVELS[l]}</span>`).join("")}</div>`
+: "";
+const low = stock.filter((c) => c.l === 1 && s.colors.includes(c.n)).map((c) => c.n);
+const lowNote = low.length
+? `<div class="stock-note"><strong>${esc(low.join(", "))}:</strong> davon haben wir nur noch wenig. Für kleine Teile reicht es meistens. Bei mehreren oder grossen Teilen müssen wir eventuell nachbestellen (+3–7 Arbeitstage). Wenn es schnell gehen soll, nimm am besten eine Farbe mit mehr Vorrat.</div>`
+: "";
 const surchargeNote = extraColors() > 0
 ? `<div class="mat-desc" style="margin-top:10px">Mehrfarbig gewählt (+${COLOR_FACTOR * 100} % auf den Druckanteil je Zusatzfarbe): Bitte in der Beschreibung genau angeben, welche Farbe wohin kommt, oder ein Referenzbild mitschicken.</div>`
 : "";
 const colorBlock = series
 ? `<div class="cg-label">Ab Lager – sofort verfügbar</div>
-${stock.length ? `<div class="color-row">${stock.map(swatch).join("")}</div>` : `<div class="mat-desc">Aktuell nichts an ${esc(s.material)} am Lager.</div>`}
+${stock.length ? `<div class="color-row">${stock.map(swatch).join("")}</div>${legend}` : `<div class="mat-desc">Aktuell nichts an ${esc(s.material)} am Lager.</div>`}
 <div class="cg-label" style="margin-top:16px">Weitere Farben – auf Bestellung <span class="cg-note">(+3–7 Arbeitstage)</span></div>
 <div class="color-row">${order.map(swatch).join("")}</div>`
-: `<div class="color-row">${stock.length ? stock.map(swatch).join("") : `<div class="mat-desc">Aktuell keine ${esc(s.material)}-Farbe am Lager.</div>`}</div>`;
+: `<div class="color-row">${stock.length ? stock.map(swatch).join("") : `<div class="mat-desc">Aktuell keine ${esc(s.material)}-Farbe am Lager.</div>`}</div>${legend}`;
 return `<div>
 <div class="rf-title">Material &amp; Farbe</div>
 <div class="rf-subtitle">Alle Materialien werden auf unseren Bambu Lab-Druckern verarbeitet.</div>
@@ -1112,6 +1127,7 @@ return `<div>
 </div>
 <div class="rf-field">${label("Farbe (Mehrfachauswahl möglich, jede weitere Farbe +15 % auf den Druckanteil)", true)}
 ${colorBlock}
+${lowNote}
 ${surchargeNote}
 </div>
 <div class="nav-row"><button class="glass-btn glass-btn--ghost" data-action="back">← Zurück</button><button class="glass-btn glass-btn--accent" data-action="next">Weiter →</button></div>

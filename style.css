@@ -627,6 +627,16 @@ transition: border-color .2s ease, background .25s ease, transform .3s var(--eas
 .color-swatch-wrap.selected .color-swatch { box-shadow: 0 0 0 2.5px var(--blue), var(--shadow-sm); transform: scale(1.14); }
 .color-swatch-wrap span { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.2; }
 .color-swatch-wrap.selected span { color: var(--blue-deep); font-weight: 600; }
+/* Grobe Vorratsanzeige: 3 Balken = viel, 2 = mittel, 1 = wenig */
+.stock-bars { display: inline-flex; gap: 3px; flex: none; }
+.stock-bars i { width: 9px; height: 4px; border-radius: 2px; background: var(--border-strong); }
+.stock-bars i.on { background: var(--sage); }
+.stock-bars.l1 i.on { background: #D98A2B; }
+.color-swatch-wrap .sr-stock { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.color-swatch-wrap { position: relative; }
+.stock-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: 11.5px; color: var(--muted); }
+.stock-legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.stock-note { margin-top: 14px; padding: 11px 14px; border-radius: var(--r-sm); background: #FDF4E7; border: 1px solid #F3DDBB; color: #6B4A1B; font-size: 12.5px; line-height: 1.55; }
 
 /* Datei-Anhänge */
 .file-drop {
