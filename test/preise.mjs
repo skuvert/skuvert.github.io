@@ -42,4 +42,8 @@ s.service = "both"; s.sizeIdx = 0; s.complexIdx = 0; s.qty = "1";
 const both = api.priceBreakdown().total;
 console.log(`${both >= 15 ? "ok  " : "FAIL"} Komplett-Paket Minimum ${both} (>= 15)`);
 if (both < 15) bad++;
+// Generatoren: gleiche Pauschale und gleicher Mindestwert wie das Formular, Eckwerte von Simon
+const w = {}; new Function("window", readFileSync(new URL("../generator-preis.js", import.meta.url), "utf8"))(w);
+const P = w.skvPreis, num = (n) => Number(src.match(new RegExp(`const ${n} = ([\\d.]+)`))[1]), span = (g, h) => P.spanne(P.gesamt({ g, h }));
+for (const [name, ok] of [["Pauschale gleich", P.PAUSCHALE === num("SETUP_FEE")], ["Mindestwert gleich", P.MINDEST === num("MIN_PRICE")], [`Schubladen-Set: ${span(455, 19)}`, span(455, 19) === "45–65"], [`Vase für Wasser: ${span(160, 6.4)}`, span(160, 6.4) === "18–26"]]) { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${name}`); }
 process.exit(bad ? 1 : 0);

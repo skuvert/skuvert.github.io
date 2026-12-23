@@ -383,7 +383,11 @@ const c = selComplexity(), z = selSize();
 if (!c) return 0;
 return Math.round(c.price * (z && z.dsf ? z.dsf : 1) * 2) / 2;
 }
-function selSize() { return s.sizeIdx === null ? null : SIZES[s.sizeIdx]; }
+// Teile aus einem Generator haben statt einer Stufe ein bekanntes Gewicht und eine Druckzeit (Preis: generator-preis.js).
+function selSize() {
+if (s.gen) return { level: 0, label: `Teile aus dem Generator, ca. ${Math.round(s.gen.g / 5) * 5} g`, price: window.skvPreis.druck(s.gen), dsf: 1 };
+return s.sizeIdx === null ? null : SIZES[s.sizeIdx];
+}
 function selComplexity() { return s.complexIdx === null ? null : COMPLEXITY[s.complexIdx]; }
 // Übergrösse gewählt -> kein berechneter Preis, sondern "auf Anfrage".
 function isCustomSize() { const z = selSize(); return !!(z && z.custom); }
@@ -397,7 +401,7 @@ return s.service === "print" && z && (z.level === 1 || z.level === 2) ? 0 : MIN_
 // Alle preisrelevanten Stufen gewählt?
 function priceKnown() {
 if (!s.service) return false;
-if (s.sizeIdx === null) return false;
+if (!selSize()) return false;
 if (needsComplexity() && s.complexIdx === null) return false;
 return true;
 }
@@ -510,6 +514,7 @@ return PALETTE[material].filter((c) => !inStock.has(c.n.toLowerCase()));
 
 const initialState = {
 stepId: "project", service: null, sizeIdx: null, complexIdx: null,
+gen: null, // { g, h } Gramm und Druckstunden aus einem Generator, ersetzt die Grössenstufe
 name: "", description: "", qty: "1", material: "PLA", colors: [],
 firstName: "", lastName: "", email: "", phone: "", notes: "",
 payment: "link", invoiceConfirmed: false,
@@ -697,6 +702,7 @@ return { rows, total: Math.max(floor, total), raised, saved: raised ? 0 : saved,
 
 // Spanne zu einem Betrag: ±20 %, auf 5.– gerundet, nie unter dem Mindestwert.
 function rangeOf(v) {
+if (s.gen) return `CHF ${window.skvPreis.spanne(v)}`; // gleiche Spanne wie im Generator
 // kleine Betraege in 1er-, groessere in 5er-Schritten – sonst verschwindet
 // der Unterschied zwischen 7.– und 12.– im groben Raster
 const step = v < 20 ? 1 : 5;
@@ -1068,7 +1074,7 @@ return `<div>
 <input class="rf-input" id="f-name" value="${esc(s.name)}" placeholder="z. B. Werkzeughalter, Schlüsselanhänger …">
 </div>
 <div class="rf-field">${label("Grösse des Objekts", true)}
-${tierGrid(SIZES, s.sizeIdx, "size")}
+${s.gen ? `<div class="notice-box compact"><span class="n-ic">${svg("icon-info")}</span><p><strong>Aus dem Generator übernommen:</strong> ca. ${Math.round(s.gen.g / 5) * 5} g Material und ${s.gen.h < 1.5 ? "1 Stunde" : Math.round(s.gen.h) + " Stunden"} Druckzeit. Daraus ergibt sich der Richtpreis.</p></div>` : tierGrid(SIZES, s.sizeIdx, "size")}
 ${isCustomSize() ? `<div class="notice-box compact" style="margin-top:12px"><span class="n-ic">${svg("icon-info")}</span><p><strong>${ON_REQUEST}</strong> – wir melden uns nach Prüfung bei dir. Bitte die ungefähren Masse in der Beschreibung angeben.</p></div>` : ""}
 </div>
 ${needsComplexity() ? `<div class="rf-field">${label("Konstruktionsaufwand", true)}
@@ -1236,7 +1242,7 @@ function validateStep(id) {
 if (id === "project" && !s.service) { alert("Bitte wähle einen Service."); return false; }
 if (id === "model") {
 if (!s.name.trim() || !s.description.trim()) { alert("Bitte Bezeichnung und Beschreibung ausfüllen."); return false; }
-if (s.sizeIdx === null) { alert("Bitte eine Grösse wählen."); return false; }
+if (!selSize()) { alert("Bitte eine Grösse wählen."); return false; }
 if (needsComplexity() && s.complexIdx === null) { alert("Bitte eine Komplexitätsstufe wählen."); return false; }
 if (!(parseInt(s.qty, 10) >= 1)) { alert("Bitte eine Menge ab 1 Stück angeben."); return false; }
 }
@@ -1258,7 +1264,7 @@ render();
 
 function attachListeners() {
 mount.querySelectorAll("[data-service]").forEach((el) => {
-el.addEventListener("click", () => { s.service = el.dataset.service; s.sizeIdx = null; s.complexIdx = null; s.colors = []; render(); });
+el.addEventListener("click", () => { s.service = el.dataset.service; s.gen = null; s.sizeIdx = null; s.complexIdx = null; s.colors = []; render(); });
 });
 mount.querySelectorAll("[data-size]").forEach((el) => {
 el.addEventListener("click", () => { s.sizeIdx = Number(el.dataset.size); render(); });
@@ -1370,7 +1376,8 @@ render();
 let g = null;
 try { g = JSON.parse(sessionStorage.getItem("skv-generator")); sessionStorage.removeItem("skv-generator"); } catch { /* gesperrt oder ungültig */ }
 if (!g || !g.name) return;
-Object.assign(s, { service: "print", stepId: "model", sizeIdx: SIZES.findIndex((z) => z.custom), name: String(g.name), description: String(g.description || "") });
+const known = window.skvPreis && g.g > 0 && g.h > 0; // sonst wie Übergrösse: Preis auf Anfrage
+Object.assign(s, { service: "print", stepId: "model", gen: known ? { g: +g.g, h: +g.h } : null, sizeIdx: known ? null : SIZES.findIndex((z) => z.custom), name: String(g.name), description: String(g.description || "") });
 try { addFiles([new File([await (await fetch(g.data)).blob()], g.file)]); }
 catch (err) { console.warn("Datei aus dem Generator nicht übernommen", err); alert("Die 3MF-Datei konnte nicht übernommen werden. Bitte lade sie im Generator herunter und füge sie hier an."); }
 render();

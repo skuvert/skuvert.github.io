@@ -59,7 +59,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 
@@ -484,13 +484,14 @@
 <div class="wave wave--to-white" style="--from: var(--surface-2)" aria-hidden="true"></div>
 
 <!-- Generatoren: weiterer Generator = <article class="gen-card"> kopieren, Bild (1200 x 800, .webp) in img/ ablegen.
-     Legt der Generator seine Angaben unter "skv-generator" im sessionStorage ab, fuellt script.js das Formular aus. -->
+     Legt der Generator seine Angaben unter "skv-generator" im sessionStorage ab, fuellt script.js das Formular aus.
+     Mit g (Gramm) und h (Druckstunden) rechnet generator-preis.js den Richtpreis. -->
 <section id="generatoren" class="section" style="padding-bottom:0">
 <div class="section-inner">
 <div class="header-block reveal">
 <p class="eyebrow">Generatoren</p>
 <h2 class="heading-2 split">Selbst zusammenstellen</h2>
-<p class="body-text">Für manches brauchst du keinen Entwurf von uns. Hier stellst du dir dein Teil direkt im Browser zusammen.</p>
+<p class="body-text">Für manches brauchst du keinen Entwurf von uns. Hier stellst du dir dein Teil direkt im Browser zusammen und siehst sofort den Richtpreis.</p>
 </div>
 <div class="gen-grid">
 <article class="gen-card reveal">
@@ -499,6 +500,14 @@
 <h3>Schubladen-Organizer</h3>
 <p>Miss deine Schublade aus und wähle, was hinein soll. Der Generator ordnet die Behälter passend an, du kannst sie danach noch umstellen. Die Druckdatei lädst du gratis herunter oder du lässt alles bei uns drucken.</p>
 <a href="schubladen/?anfrage" class="glass-btn glass-btn--accent">Schublade einrichten <svg class="icon arrow"><use href="#icon-arrow"/></svg></a>
+</div>
+</article>
+<article class="gen-card reveal">
+<a class="gen-img" href="vasen/?anfrage" tabindex="-1" aria-hidden="true"><img src="img/generator-vase.webp" alt="" width="1200" height="800" loading="lazy"></a>
+<div class="gen-body">
+<h3>Vasen &amp; Töpfe</h3>
+<p>Zieh dir deine eigene Form zurecht und wähle ein Muster. Leicht mit einer Wand für Kunst- und Lego-Blumen, mit dicken Wänden für Wasser oder als Blumentopf mit Untersetzer.</p>
+<a href="vasen/?anfrage" class="glass-btn glass-btn--accent">Vase gestalten <svg class="icon arrow"><use href="#icon-arrow"/></svg></a>
 </div>
 </article>
 </div>
@@ -579,7 +588,8 @@
 <p class="small-text">© 2026 Skuvert, Custom 3D Service</p>
 </footer>
 
-<script src="script.js?v=18"></script>
+<script src="generator-preis.js?v=1"></script>
+<script src="script.js?v=19"></script>
 
 </body>
 </html>
