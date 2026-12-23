@@ -514,7 +514,7 @@ return PALETTE[material].filter((c) => !inStock.has(c.n.toLowerCase()));
 
 const initialState = {
 stepId: "project", service: null, sizeIdx: null, complexIdx: null,
-gen: null, // { g, h } Gramm und Druckstunden aus einem Generator, ersetzt die Grössenstufe
+gen: null, // { g, h, topf } Gramm, Druckstunden und Topfzuschlag aus einem Generator, ersetzt die Grössenstufe
 name: "", description: "", qty: "1", material: "PLA", colors: [],
 firstName: "", lastName: "", email: "", phone: "", notes: "",
 payment: "link", invoiceConfirmed: false,
@@ -1377,7 +1377,7 @@ let g = null;
 try { g = JSON.parse(sessionStorage.getItem("skv-generator")); sessionStorage.removeItem("skv-generator"); } catch { /* gesperrt oder ungültig */ }
 if (!g || !g.name) return;
 const known = window.skvPreis && g.g > 0 && g.h > 0; // sonst wie Übergrösse: Preis auf Anfrage
-Object.assign(s, { service: "print", stepId: "model", gen: known ? { g: +g.g, h: +g.h } : null, sizeIdx: known ? null : SIZES.findIndex((z) => z.custom), name: String(g.name), description: String(g.description || "") });
+Object.assign(s, { service: "print", stepId: "model", gen: known ? { g: +g.g, h: +g.h, topf: !!g.topf } : null, sizeIdx: known ? null : SIZES.findIndex((z) => z.custom), name: String(g.name), description: String(g.description || "") });
 try { addFiles([new File([await (await fetch(g.data)).blob()], g.file)]); }
 catch (err) { console.warn("Datei aus dem Generator nicht übernommen", err); alert("Die 3MF-Datei konnte nicht übernommen werden. Bitte lade sie im Generator herunter und füge sie hier an."); }
 render();
