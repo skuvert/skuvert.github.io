@@ -1365,6 +1365,18 @@ if (qtyNum() < SERIES_MIN) s.qty = String(SERIES_MIN);
 render();
 }));
 
+// Aus einem Generator (z. B. schubladen/?anfrage): Angaben und 3MF liegen im sessionStorage dieses Tabs.
+(async () => {
+let g = null;
+try { g = JSON.parse(sessionStorage.getItem("skv-generator")); sessionStorage.removeItem("skv-generator"); } catch { /* gesperrt oder ungültig */ }
+if (!g || !g.name) return;
+Object.assign(s, { service: "print", stepId: "model", sizeIdx: SIZES.findIndex((z) => z.custom), name: String(g.name), description: String(g.description || "") });
+try { addFiles([new File([await (await fetch(g.data)).blob()], g.file)]); }
+catch (err) { console.warn("Datei aus dem Generator nicht übernommen", err); alert("Die 3MF-Datei konnte nicht übernommen werden. Bitte lade sie im Generator herunter und füge sie hier an."); }
+render();
+document.getElementById("anfrage").scrollIntoView({ block: "start" });
+})();
+
 loadInventory(); // Bestand vom Dashboard laden (Fallback: Defaults)
 render();
 })();
