@@ -42,8 +42,15 @@ s.service = "both"; s.sizeIdx = 0; s.complexIdx = 0; s.qty = "1";
 const both = api.priceBreakdown().total;
 console.log(`${both >= 15 ? "ok  " : "FAIL"} Komplett-Paket Minimum ${both} (>= 15)`);
 if (both < 15) bad++;
-// Generatoren: gleiche Pauschale und gleicher Mindestwert wie das Formular, Eckwerte von Simon
+// Generatoren: gleiche Pauschale wie das Formular, Eckwerte von Simon, kleine Teile deutlich günstiger
 const w = {}; new Function("window", readFileSync(new URL("../generator-preis.js", import.meta.url), "utf8"))(w);
-const P = w.skvPreis, num = (n) => Number(src.match(new RegExp(`const ${n} = ([\\d.]+)`))[1]), span = (g, h) => P.spanne(P.gesamt({ g, h }));
-for (const [name, ok] of [["Pauschale gleich", P.PAUSCHALE === num("SETUP_FEE")], ["Mindestwert gleich", P.MINDEST === num("MIN_PRICE")], [`Schubladen-Set: ${span(455, 19)}`, span(455, 19) === "45–65"], [`Vase für Wasser: ${span(160, 6.4)}`, span(160, 6.4) === "18–26"], ["Blumentopf rund 5 Franken teurer", Math.abs(P.gesamt({ g: 176, h: 5, topf: true }) - P.gesamt({ g: 164, h: 6.5 }) - 5) <= 0.5]]) { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${name}`); }
+const P = w.skvPreis, fee = Number(src.match(/const SETUP_FEE = ([\d.]+)/)[1]), span = (g, h) => P.spanne(P.gesamt({ g, h }));
+s.service = "print"; s.gen = { g: 18, h: 0.65, art: "deko" };
+const form = new Function("s", "window", code + "\n" + code2 + "return priceBreakdown().total;")(s, w);
+for (const [name, ok] of [
+  ["Pauschale gleich", P.PAUSCHALE === fee], ["Formular rechnet wie der Generator", form === P.gesamt(s.gen)],
+  [`Schubladen-Set: ${span(455, 19)}`, span(455, 19) === "45–65"], [`Vase für Wasser 18 cm: ${span(160, 6.4)}`, span(160, 6.4) === "18–26"],
+  ["Blumentopf rund 5 Franken teurer", Math.abs(P.gesamt({ g: 176, h: 5, art: "topf" }) - P.gesamt({ g: 164, h: 6.5 }) - 5) <= 0.5],
+  ["Vase 10 cm höchstens 60 % von 20 cm", P.gesamt({ g: 56, h: 4.5 }) <= 0.6 * P.gesamt({ g: 198, h: 7 })],
+]) { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${name}`); }
 process.exit(bad ? 1 : 0);
