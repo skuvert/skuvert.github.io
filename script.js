@@ -333,8 +333,6 @@ function orderTypeLabel() { return isSeries() ? `Kleinserie (${qtyNum()} Stück)
 // (Anbietername bewusst nicht genannt – Kunden kennen ihn oft nicht).
 const PAY_BASE = [
 { key: "link", label: "Zahlungslink – Karte, Apple/Google Pay, Klarna u. a. (nach Bestätigung)", title: "Zahlungslink", sub: "Karte, Apple Pay, Google Pay oder Klarna. Den Link bekommst du nach der Bestätigung." },
-// Eigene Auswahl, damit in der Anfrage sofort steht, dass jemand mit TWINT zahlen will.
-{ key: "twint", label: "TWINT (nach Bestätigung)", title: "TWINT", sub: "Bequem mit der TWINT-App. Die Angaben zum Bezahlen bekommst du nach der Bestätigung." },
 ];
 const PAY_INVOICE = { key: "invoice", label: "Rechnung (Zahlung nach Erhalt)", title: "Rechnung", sub: "Zahlung nach Erhalt der Ware, Zahlungsziel 14 Tage." };
 const INVOICE_TEXT = "Ich bestätige verbindlich, dass ich mich mit Absenden dieser Anfrage zur Zahlung der Rechnung nach Erhalt der Ware verpflichte, sofern das Angebot von mir bestätigt wurde. Zahlungsziel: 14 Tage nach Rechnungsstellung.";
