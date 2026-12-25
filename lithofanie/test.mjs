@@ -29,7 +29,11 @@ for (let i = 0; i < +(process.env.N || 45); i++) {
   const what = JSON.stringify(S), B = C.build(S), pics = [0, 1, 2, 3].map(noise);
   for (const p of B.parts) { check(p.mesh, p.id + ' ' + what, true, [C.FLOOR - .5, p.mesh.dims[2] - 14.5]); n++; }
   for (const [k, m] of sheets(S, pics, 2).entries()) { check(m, 'Bild ' + k + ' ' + what, false); n++;
-    const f = B.sf[k]; if (!f.R) { let t = 9; for (let q = 1; q < m.v.length; q += 3) if (m.v[q] > .01) t = Math.min(t, m.v[q]); assert.ok(t >= C.TMIN - .002 && m.dims[1] <= C.TMAX + .002, 'Stärke ' + t); } }
+    const f = B.sf[k]; if (!f.R) { let t = 9; let hi = 0; const N = f.lean ? m.v.length - 60 : m.v.length; for (let q = 1; q < N; q += 3) { const y = m.v[q] - m.v[q + 1] * (f.lean || 0); hi = Math.max(hi, y); if (y > .01) t = Math.min(t, y); } assert.ok(t >= C.TMIN - .003 && hi <= C.TMAX + .003, 'Stärke ' + t + ' bis ' + hi); } }
+  if (S.use === 'bild') {   // Rippen: stützfrei, neben dem Bild, und der Schwerpunkt liegt sicher über der Standfläche
+    check(B.rib, 'Rippen ' + what, true); n++; const w = B.sf[0].wins[0]; for (let q = 0; q < B.rib.v.length; q += 3) assert.ok(B.rib.v[q] <= w.x || B.rib.v[q] >= w.x + w.w, 'Rippe vor dem Bild');
+    const m = sheets(S, pics, 2)[0]; let c = 0, V = 0; for (let q = 0; q < m.f.length; q += 3) { const [a, b, d] = [0, 1, 2].map(k => m.v.slice(m.f[q + k] * 3, m.f[q + k] * 3 + 3)), u = (a[0] * (b[1] * d[2] - b[2] * d[1]) - a[1] * (b[0] * d[2] - b[2] * d[0]) + a[2] * (b[0] * d[1] - b[1] * d[0])) / 6; V += u; c += u * (a[1] + b[1] + d[1]) / 4; }
+    c /= V; assert.ok(c > 3 && B.size[1] - c > 12, 'kippt: ' + c + ' von ' + B.size[1]); }
   // Passungen: Licht hat Platz, Bild steckt in der Nut, Deckel geht über die Pfosten
   const r = C.lightOf(S).d / 2;
   if (S.use === 'laterne') { assert.ok(B.A - C.POST.lip * 2 - C.POST.gap > r + 1, 'Licht zu gross ' + what); const engage = C.POST.to - (B.A - B.sf[0].W / 2); assert.ok(engage > 3 && engage < 4, 'Nut ' + engage); }

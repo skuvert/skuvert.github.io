@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Lichtbild-Generator: Lithofanie aus deinem Foto</title>
-<meta name="description" content="Mach aus deinen Fotos ein Lichtbild aus dem 3D-Drucker: als Bild mit Ständer, als Laterne mit vier Bildern oder als Zylinder. Foto hochladen, Vorschau ansehen, 3MF gratis herunterladen oder drucken lassen.">
+<meta name="description" content="Mach aus deinen Fotos ein Lichtbild aus dem 3D-Drucker: als Bild zum Hinstellen, als Laterne mit vier Bildern oder als Zylinder. Foto hochladen, Vorschau ansehen, 3MF gratis herunterladen oder drucken lassen.">
 <!-- Alles rechnet im Browser. Ausser den Schriften und der Preisdatei von skuvert.ch wird nichts geladen und nichts verschickt, auch die Fotos nicht. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="canonical" href="https://www.skuvert.ch/lithofanie/">
@@ -200,7 +200,7 @@ function surfaces(S) {
   const [w, h] = picSize(S), win = (x, z, slot) => ({ x, z, w, h, slot });
   if (S.use === 'zylinder') return [{ W: Math.PI * S.cd, H: h + 15, R: S.cd / 2, wins: Array.from({ length: S.cn }, (_, i) => win(i * Math.PI * S.cd / S.cn + SEAM / 2, 7, i)) }];
   if (S.use === 'laterne') return [0, 1, 2, 3].map(i => ({ W: w + 9.2, H: h + 12, wins: [win(4.6, 5, i)] }));
-  return [{ W: w + 6, H: h + 14, wins: [win(3, 11, 0)] }];
+  return [{ W: w + 6, H: h + 7, lean: LEAN, wins: [win(3, 4, 0)] }];
 }
 // Materialstärke an den Punkten eines Gitters mit nx * ny Feldern. pics[slot] = { w, h, a }: Helligkeit 0..1, Zeile 0 oben
 function relief(sf, pics, nx, ny) {
@@ -230,6 +230,7 @@ function sheet(sf, T, nx, ny) {  // Bild als Körper: aussen glatt, innen Relief
   for (let i = 0; i < nx; i++) edge.push(at(i, 0)); for (let j = 0; j < ny; j++) edge.push(at(nx, j)); for (let i = nx; i > 0; i--) edge.push(at(i, ny)); for (let j = ny; j > 0; j--) edge.push(at(0, j));
   const o = v.length / 3, m = edge.length, c = o + m; for (const e of edge) v.push(v[e * 3], 0, v[e * 3 + 2]); v.push(sf.W / 2, 0, sf.H / 2);
   for (let k = 0; k < m; k++) { const l = (k + 1) % m; f.push(c, o + k, o + l); quad(o + l, o + k, edge[k], edge[l]); }
+  if (sf.lean) { for (let k = 0; k < v.length; k += 3) v[k + 1] += v[k + 2] * sf.lean; const r = ribs(sf), n = v.length / 3; for (const x of r.v) v.push(x); for (const i of r.f) f.push(i + n); }     // geschert statt gedreht: Schichten und Standfläche bleiben eben
   return finish(v, f);
 }
 const disc = (r, h, dr) => [[dr(r - .4), 0], [dr(r), .6], [dr(r), h - 1], [dr(r - 1), h]];
@@ -242,9 +243,12 @@ function lid(k, sec) {           // hohles Dach auf dem Kragen, überall höchst
   m.turn([[circle(5.5), z - 1], [circle(5.5), z + 1.5], [circle(9), z + 5], [circle(9.8), z + 7], [circle(9), z + 9.5], [circle(6.5), z + 12], [circle(3), z + 13.5]]);    // Knauf
   return m.done();
 }
-function stand(S) {              // Ständer für das einzelne Bild
-  const L = Math.max(50, S.bw * .6), b = Math.max(18, S.bh * .15), g = (TMAX + GAP) / 2, m = new Mesh();
-  m.prism([[-b, 0], [b, 0], [b, 3], [g + 4, 13], [g + .5, 13], [g, 12.5], [g, 5], [-g, 5], [-g, 12.5], [-g - .5, 13], [-g - 4, 13], [-b, 3]], -L / 2, L / 2, (y, z, x) => [x, y, z]); return m.done();
+// Einzelnes Bild: lehnt leicht nach hinten und steht auf zwei Rippen, die hinten am Rand angewachsen sind. Die Mitte bleibt frei fürs Licht
+const LEAN = Math.tan(7 * Math.PI / 180), RIB = 2.4;
+const depth = sf => Math.max(30, sf.H * .3);
+function ribs(sf) {
+  const m = new Mesh(), z = sf.H * .8, D = depth(sf), p = [[.3, 0], [D, 0], [D, 3], [z * LEAN + TMAX + 2, z], [z * LEAN + .3, z]];
+  for (const x of [0, sf.W - RIB]) m.prism(p, x, x + RIB, (y, z, x) => [x, y, z]); return m.done();
 }
 function lanternFrame(S, A, H) {  // Sockel mit vier Eckpfosten, in deren Nuten die Bilder von oben gleiten
   const { lip: l, gap: g, from: s, to: e } = POST, i = l + g + l, m = new Mesh(), sec = r => square(r, 6), q = 4;
@@ -261,31 +265,31 @@ function foot(S) {               // Fuss für den Zylinder: das Rohr steht darau
 const DENS = 1.24;
 // Alle Teile ohne die Bilder. pos: Höhe im zusammengesetzten Zustand
 function build(S) {
-  const sf = surfaces(S), parts = []; let A = 0, size, H;
-  if (S.use === 'bild') { const m = stand(S); parts.push({ id: 'stand', mesh: m, pos: 0, solid: .5 }); size = [Math.max(sf[0].W, m.dims[0]), m.dims[1]]; H = 5 + sf[0].H; }
+  const sf = surfaces(S), parts = []; let A = 0, size, H, rib = null;
+  if (S.use === 'bild') { rib = ribs(sf[0]); size = rib.dims.slice(0, 2); H = sf[0].H; }
   else {
     A = S.use === 'laterne' ? sf[0].W / 2 + POST.from + .3 : S.cd / 2; const sec = S.use === 'laterne' ? r => square(r, r > A ? 4 + r - A : 4 * r / A) : circle;
     parts.push({ id: 'base', mesh: S.use === 'laterne' ? lanternFrame(S, A, sf[0].H) : foot(S), pos: 0, solid: S.use === 'laterne' ? .75 : .5 });
     const L = lid(A + GAP, sec); parts.push({ id: 'lid', mesh: L, pos: FLOOR + sf[0].H - SKIRT + .2, solid: 1 }); size = L.dims.slice(0, 2).map(x => Math.max(x, 2 * A + 8)); H = FLOOR + sf[0].H - SKIRT + L.dims[2];
   }
   for (const p of parts) p.cm3 = volume(p.mesh) / 1000 * p.solid;
-  return { sf, parts, A, size, H };
+  return { sf, parts, A, size, H, rib, ribCm3: rib ? volume(rib) / 1000 : 0 };
 }
 // Gramm und Druckzeit. mean: mittlere Stärke je Fläche. Zeiten grob aus den Geschwindigkeiten des 0.12-mm-Profils, noch nicht an Slices geeicht
 function estimate(S, B, mean) {
-  const lit = B.sf.reduce((s, f, i) => s + f.W * f.H * mean[i], 0) / 1000, rest = B.parts.reduce((s, p) => s + p.cm3, 0);
+  const lit = B.sf.reduce((s, f, i) => s + f.W * f.H * mean[i], 0) / 1000 + B.ribCm3, rest = B.parts.reduce((s, p) => s + p.cm3, 0);
   return { g: (lit + rest) * DENS, h: (lit * 1000 / (.42 * S.layer * 55) + rest * 1000 / 4.6 + 300 * (B.parts.length + 1) + B.sf[0].H / S.layer * 2.5 * B.sf.length) / 3600 };
 }
 // Platte 1: Bilder stehend, der Länge nach in Fahrtrichtung des Betts. Danach jedes andere Teil auf eigener Platte
 const ROW = 17;
 function room(S, B) {
   const b = bedOf(S), p = PRINTERS[S.printer], top = S.printer === 'own' ? S.bedH : p.H, f = B.sf[0];
-  const xy = (f.R ? f.R * 2 <= Math.min(b.w, b.d) : f.W + 12 <= b.d && B.sf.length * ROW <= b.w) && B.parts.every(p => p.mesh.dims[0] <= b.w && p.mesh.dims[1] <= b.d);
+  const xy = (f.R ? f.R * 2 <= Math.min(b.w, b.d) : B.rib ? B.size[0] + 12 <= b.d && B.size[1] + 12 <= b.w : f.W + 12 <= b.d && B.sf.length * ROW <= b.w) && B.parts.every(p => p.mesh.dims[0] <= b.w && p.mesh.dims[1] <= b.d);
   return { xy, z: Math.max(f.H, ...B.parts.map(p => p.mesh.dims[2])) <= top };
 }
 function plates(S, B, sheets) {
   const b = bedOf(S), cx = b.x0 + b.w / 2, cy = b.y0 + b.d / 2, mid = m => ({ ang: 0, x: cx - (m.box[0] + m.box[2]) / 2, y: cy - (m.box[1] + m.box[3]) / 2 });
-  const lit = sheets.map((mesh, i) => ({ p: { id: 'pic', nr: i + 1, mesh }, ...(B.sf[i].R ? mid(mesh) : { ang: Math.PI / 2, x: cx + (i - (sheets.length - 1) / 2) * ROW + TMAX / 2, y: cy - B.sf[i].W / 2 }) }));
+  const lit = sheets.map((mesh, i) => ({ p: { id: 'pic', nr: i + 1, mesh }, ...(B.sf[i].R ? mid(mesh) : B.rib ? { ang: Math.PI / 2, x: cx + B.size[1] / 2, y: cy - B.size[0] / 2 } : { ang: Math.PI / 2, x: cx + (i - (sheets.length - 1) / 2) * ROW + TMAX / 2, y: cy - B.sf[i].W / 2 }) }));
   return [{ id: 'pic', items: lit }, ...B.parts.map(p => ({ id: p.id, items: [{ p, ...mid(p.mesh) }] }))];
 }
 // Bilder: volles Material, viele Wände (folgen den Konturen), Haftrand. Übrige Teile mit 0.2-mm-Schichten
@@ -424,7 +428,7 @@ function status() {
 const num = (id, label, v, a, b) => `<label for="${id}">${label}<input id="${id}" type="number" inputmode="decimal" value="${v}" min="${a}" max="${b}" step="any"></label>`;
 const sel = (id, label, v, opts) => `<label for="${id}">${label}<select id="${id}">${opts.map(([k, n]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
 const rng = (id, label, v, a, b, st, unit = '') => `<label for="${id}" class="rg"><span>${label}</span><output id="o-${id}">${v}${unit}</output><input id="${id}" type="range" min="${a}" max="${b}" step="${st}" value="${v}" data-u="${unit}"></label>`;
-const USES = () => [['bild', t('Bild mit Ständer', 'Picture with stand'), t('Ein Foto zum Hinstellen. Das Licht stellst du selbst dahinter.', 'One photo to put up. You place a light behind it.'), 'M6 3h28v26H6zM2 31h36v5H2z'],
+const USES = () => [['bild', t('Bild zum Hinstellen', 'Standing picture'), t('Ein Foto aus einem Stück, leicht nach hinten geneigt. Das Licht stellst du selbst dahinter.', 'One photo in one piece, leaning back slightly. You place a light behind it.'), 'M6 3h28v26H6zM2 31h36v5H2z'],
   ['laterne', t('Laterne', 'Lantern'), t('Vier Fotos zum Einschieben, mit Dach und Platz für ein Licht.', 'Four photos that slide in, with a roof and room for a light.'), 'M20 1l3 3-1 3c4 4 8 6 13 8H5c5-2 9-4 13-8l-1-3zM7 17h26v15H7zM4 33h32v4H4z'],
   ['zylinder', t('Zylinder', 'Cylinder'), t('Ein bis drei Fotos rundherum, mit Deckel, Fuss und Platz für ein Licht.', 'One to three photos all around, with lid, base and room for a light.'), 'M20 1l3 3-1 2c4 2 7 4 9 7H9c2-3 5-5 9-7l-1-2zM10 15h20v17H10zM7 33h26v4H7z']];
 const LIGHT = () => [['puck', 'Bambu Lab Puck Light', t('Ø 62 mm, kabellos mit 3 AAA-Batterien, Fernbedienung und Farbwechsel', 'Ø 62 mm, cordless with 3 AAA batteries, remote and colour change')], ['tee', t('LED-Teelicht', 'LED tealight'), t('Ø 39 mm, warm und schwach. Schön im Dunkeln, tagsüber kaum sichtbar', 'Ø 39 mm, warm and dim. Lovely in the dark, barely visible by day')], ['own', t('Eigenes Licht', 'Your own light'), t('Durchmesser selbst eingeben', 'Enter the diameter yourself')]];
@@ -444,11 +448,11 @@ function panel() {
   $('dims').innerHTML = S.use === 'bild' ? num('bw', t('Bild Breite', 'Picture width'), S.bw / 10, 4, 24) + num('bh', t('Bild Höhe', 'Picture height'), S.bh / 10, 4, 24) : S.use === 'laterne' ? num('lw', t('Bild Breite', 'Picture width'), S.lw / 10, min, 18) + num('lh', t('Bild Höhe', 'Picture height'), S.lh / 10, 5, 22)
     : num('cd', t('Durchmesser', 'Diameter'), S.cd / 10, min, 22) + num('ch', t('Bild Höhe', 'Picture height'), S.ch / 10, 5, 22) + sel('cn', t('Bilder', 'Pictures'), S.cn, [[1, '1'], [2, '2'], [3, '3']]);
   const [w, h] = picSize(S); $('inside').textContent = S.use === 'zylinder' ? t(`Jedes Bild wird ${cm(w)} × ${cm(h)} cm gross.`, `Each picture will be ${cm(w)} × ${cm(h)} cm.`) + (S.cn === 1 ? t(' Ein einzelnes Bild geht ganz herum, dafür eignet sich ein Panorama.', ' A single picture wraps all the way around, so a panorama works best.') : '') : S.use === 'laterne' ? t(`Damit das Licht hineinpasst, sind die Bilder mindestens ${cm(least(S))} cm breit.`, `Pictures are at least ${cm(least(S))} cm wide so the light fits.`) : '';
-  $('lights').innerHTML = box ? LIGHT().map(([k, a, b]) => `<button id="l-${k}" data-light="${k}" aria-pressed="${S.light === k}"><b>${a}</b><small>${b}</small></button>`).join('') + (S.light === 'own' ? `<div class="g2">${num('lightD', t('Durchmesser (mm)', 'Diameter (mm)'), S.lightD, 20, 120)}${num('lightH', t('Höhe (mm)', 'Height (mm)'), S.lightH, 5, 150)}</div>` : '') : `<p>${t('Stell eine Lampe oder ein LED-Licht 5 bis 10 cm hinter das Bild. Auch ein Fenster geht.', 'Place a lamp or LED light 5 to 10 cm behind the picture. A window works too.')}</p>`;
+  $('lights').innerHTML = box ? LIGHT().map(([k, a, b]) => `<button id="l-${k}" data-light="${k}" aria-pressed="${S.light === k}"><b>${a}</b><small>${b}</small></button>`).join('') + (S.light === 'own' ? `<div class="g2">${num('lightD', t('Durchmesser (mm)', 'Diameter (mm)'), S.lightD, 20, 120)}${num('lightH', t('Höhe (mm)', 'Height (mm)'), S.lightH, 5, 150)}</div>` : '') : `<p>${t('Stell eine Lampe oder ein LED-Licht hinter das Bild, 5 bis 10 cm sind ideal. Die Mitte zwischen den Stützen ist frei. Auch ein Fenster geht.', 'Place a lamp or LED light behind the picture, ideally 5 to 10 cm away. The middle between the supports is free. A window works too.')}</p>`;
   $('shop').innerHTML = `<p><a href="../licht/" target="_blank" rel="noopener">${t('Passendes Licht bestellen', 'Where to buy a light')}</a></p>` + (ORDER ? `<label class="ck"><input type="checkbox" id="withLight"${S.withLight ? ' checked' : ''}><span>${t('Licht bei «Drucken lassen» mitbestellen. Der Preis dafür kommt mit dem Angebot dazu.', 'Order a light with “Have it printed”. Its price is added in the quote.')}</span></label>` : '');
-  $('settings').innerHTML = `<div class="g2">${sel('printer', t('Drucker', 'Printer'), S.printer, Object.entries(PRINTERS).map(([k, p]) => [k, k === 'own' ? t('Anderer', 'Other') : p.name]))}<label for="color">${box ? t('Farbe Gestell', 'Frame colour') : t('Farbe Ständer', 'Stand colour')}<input type="color" id="color" value="${S.color}"></label></div>`
+  $('settings').innerHTML = `<div class="g2">${sel('printer', t('Drucker', 'Printer'), S.printer, Object.entries(PRINTERS).map(([k, p]) => [k, k === 'own' ? t('Anderer', 'Other') : p.name]))}${box ? `<label for="color">${t('Farbe Gestell', 'Frame colour')}<input type="color" id="color" value="${S.color}"></label>` : ''}</div>`
     + (S.printer === 'own' ? `<div class="g3 mt">${num('bedW', t('Bett Breite', 'Bed width') + ' (mm)', S.bedW, 80, 1000)}${num('bedD', t('Bett Tiefe', 'Bed depth') + ' (mm)', S.bedD, 80, 1000)}${num('bedH', t('Bauhöhe', 'Build height') + ' (mm)', S.bedH, 80, 1000)}</div><p class="mute">${t('Für andere Drucker enthält die 3MF nur die Form. Druck die Bilder mit 100 % Füllung, 0.12-mm-Schichten und einem Haftrand von 5 mm.', 'For other printers the 3MF holds the shape only. Print the pictures with 100 % infill, 0.12 mm layers and a 5 mm brim.')}</p>` : '')
-    + `<div class="mt">${sel('layer', t('Schichthöhe der Bilder', 'Layer height of the pictures'), S.layer, [[.12, t('0.12 mm (fein, empfohlen)', '0.12 mm (fine, recommended)')], [.16, '0.16 mm'], [.2, t('0.2 mm (schneller, gröber)', '0.2 mm (faster, coarser)')]])}</div><p class="mute">${t('Nimm für die Bilder weisses PLA. Sie müssen stehend gedruckt werden, so liegen sie in der Datei schon bereit. Fuss und Deckel sind auf eigenen Platten, die Farbe dort ist frei.', 'Use white PLA for the pictures. They must be printed standing up, which is how the file has them. Base and lid are on their own plates in any colour you like.')}</p>`;
+    + `<div class="mt">${sel('layer', t('Schichthöhe der Bilder', 'Layer height of the pictures'), S.layer, [[.12, t('0.12 mm (fein, empfohlen)', '0.12 mm (fine, recommended)')], [.16, '0.16 mm'], [.2, t('0.2 mm (schneller, gröber)', '0.2 mm (faster, coarser)')]])}</div><p class="mute">${t('Nimm für die Bilder weisses PLA. Sie müssen stehend gedruckt werden, so sind sie in der Datei schon ausgerichtet.', 'Use white PLA for the pictures. They must be printed standing up, which is how the file has them.')}${box ? t(' Fuss und Deckel sind auf eigenen Platten, die Farbe dort ist frei.', ' Base and lid are on their own plates in any colour you like.') : ''}</p>`;
   if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus({ preventScroll: true });
 }
 const side = document.querySelector('aside');
@@ -471,7 +475,7 @@ $('lamp').onclick = () => { lamp = lamp ? 0 : 1; if (view !== '3d') view = '3d';
 for (const [id, v] of [['t3d', '3d'], ['tcrop', 'crop']]) $(id).onclick = () => { view = v; drawView(); };
 
 // ---------- Ausgabe ----------
-const NAMES = () => ({ pic: t('Bild', 'Picture'), stand: t('Ständer', 'Stand'), base: S.use === 'laterne' ? t('Gestell', 'Frame') : t('Fuss', 'Base'), lid: t('Deckel', 'Lid') });
+const NAMES = () => ({ pic: t('Bild', 'Picture'), base: S.use === 'laterne' ? t('Gestell', 'Frame') : t('Fuss', 'Base'), lid: t('Deckel', 'Lid') });
 const label = () => `${{ bild: 'Lichtbild', laterne: 'Lichtbild-Laterne', zylinder: 'Lichtbild-Zylinder' }[S.use]} ${r0(Math.max(...B.size)) / 10} × ${r0(B.H) / 10} cm`;
 const fileName = () => `${{ bild: t('lichtbild', 'lithophane'), laterne: t('lichtbild-laterne', 'lithophane-lantern'), zylinder: t('lichtbild-zylinder', 'lithophane-cylinder') }[S.use]}-${r0(Math.max(...B.size))}x${r0(B.H)}.3mf`;
 async function make(s) {         // rechnet die Bilder in voller Auflösung
@@ -496,7 +500,7 @@ $('order').onclick = () => {
     try {
       const e = estimate(S, B, mean); await park(await make({ ...S, printer: pr })); const [w, h] = picSize(S), l = LIGHTS[S.light] && S.light === 'puck' ? 'Bambu Lab Puck Light' : S.light === 'tee' ? 'LED-Teelicht' : `eigenes Licht Ø ${S.lightD} mm`;
       sessionStorage.setItem('skv-generator', JSON.stringify({ name: label(), file: fileName(), idb: true, g: e.g, h: e.h,
-        description: `Aus dem Lichtbild-Generator: ${{ bild: 'ein Bild mit Ständer', laterne: 'Laterne mit vier Bildern', zylinder: `Zylinder mit ${S.cn === 1 ? 'einem Bild' : S.cn + ' Bildern'}, Durchmesser ${S.cd / 10} cm` }[S.use]}.\nBildgrösse ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm, Bilder in weissem PLA, Schichthöhe ${S.layer} mm.${S.use === 'bild' ? '' : `\nPlatz für: ${l}.`}\nLicht mitbestellen: ${S.withLight ? 'ja' : 'nein'}. Ca. ${r0(e.g)} g, ${e.h.toFixed(1)} h.` }));
+        description: `Aus dem Lichtbild-Generator: ${{ bild: 'ein Bild mit angewachsenen Stützen, 7 Grad geneigt', laterne: 'Laterne mit vier Bildern', zylinder: `Zylinder mit ${S.cn === 1 ? 'einem Bild' : S.cn + ' Bildern'}, Durchmesser ${S.cd / 10} cm` }[S.use]}.\nBildgrösse ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm, Bilder in weissem PLA, Schichthöhe ${S.layer} mm.${S.use === 'bild' ? '' : `\nPlatz für: ${l}.`}\nLicht mitbestellen: ${S.withLight ? 'ja' : 'nein'}. Ca. ${r0(e.g)} g, ${e.h.toFixed(1)} h.` }));
       location.href = '../#anfrage';
     } catch { say(t('Das hat nicht geklappt. Lade die 3MF herunter und häng sie auf skuvert.ch an deine Anfrage an.', 'That did not work. Download the 3MF and attach it to your request on skuvert.ch.')); }
   });
@@ -592,8 +596,8 @@ function vbo(a, k, n) {
 }
 function shell(sf, i) {          // Bildfläche der Vorschau: Platte oder Rohr mit Textur
   const a = [], N = sf.R ? 120 : 1, put = (u, z, r) => { if (sf.R) { const w = TAU * (u - (sf.wins[0].x + sf.wins[0].w / 2) / sf.W) - TAU / 4, c = Math.cos(w), s = Math.sin(w); return [c * r, s * r, z * sf.H + FLOOR, c, s, 0, u, z]; }
-    const x = (u - .5) * sf.W, y = r - (S.use === 'laterne' ? B.A : 0), k = S.use === 'laterne' ? i : 0, c = [1, 0, -1, 0][k], s = [0, 1, 0, -1][k]; return [x * c - y * s, x * s + y * c, z * sf.H + 5, s, -c, 0, u, z]; };
-  const out = sf.R || (S.use === 'laterne' ? POST.lip + GAP / 2 : -TMAX / 2), inn = sf.R ? sf.R - TMAX : out + TMAX, flip = q => { q[3] *= -1; q[4] *= -1; return q; }, up = q => { q[3] = q[4] = 0; q[5] = 1; return q; };
+    const x = (u - .5) * sf.W, y = sf.lean ? r + z * sf.H * LEAN - B.size[1] / 2 : r - B.A, k = S.use === 'laterne' ? i : 0, c = [1, 0, -1, 0][k], s = [0, 1, 0, -1][k]; return [x * c - y * s, x * s + y * c, z * sf.H + (sf.lean ? 0 : FLOOR), s, -c, 0, u, z]; };
+  const out = sf.R || (S.use === 'laterne' ? POST.lip + GAP / 2 : 0), inn = sf.R ? sf.R - TMAX : out + TMAX, flip = q => { q[3] *= -1; q[4] *= -1; return q; }, up = q => { q[3] = q[4] = 0; q[5] = 1; return q; };
   for (let k = 0; k < N; k++) { const u = k / N, w = (k + 1) / N; a.push(put(u, 0, out), put(w, 0, out), put(w, 1, out), put(u, 0, out), put(w, 1, out), put(u, 1, out)); a.push(...[put(w, 0, inn), put(u, 0, inn), put(u, 1, inn), put(w, 0, inn), put(u, 1, inn), put(w, 1, inn)].map(flip)); a.push(...[put(u, 1, out), put(w, 1, out), put(w, 1, inn), put(u, 1, out), put(w, 1, inn), put(u, 1, inn)].map(up)); }
   if (!sf.R) for (const [u, p, q] of [[0, inn, out], [1, out, inn]]) a.push(put(u, 0, p), put(u, 0, q), put(u, 1, q), put(u, 0, p), put(u, 1, q), put(u, 1, p));
   return vbo(new Float32Array(a.flat()), 8, a.length);
@@ -609,6 +613,7 @@ function upload() {
   });
   if (!gl) return; for (const d of draws) { gl.deleteBuffer(d.b); gl.deleteVertexArray(d.vao); }
   draws = [...B.sf.map((sf, i) => ({ ...shell(sf, i), z: 0, g: 2, i })), ...B.parts.map(p => ({ ...buf(p.mesh), z: p.pos, g: 0 }))];
+  if (B.rib) { const v = B.rib.v.map((x, i) => x - (i % 3 === 0 ? B.size[0] / 2 : i % 3 === 1 ? B.size[1] / 2 : 0)); draws.push({ ...buf({ v, f: B.rib.f }), z: 0, g: 0, c: '#e9e9e4' }); }
   const r = Math.max(...B.size) * 1.9; draws.unshift({ ...buf({ v: [-r, -r, 0, r, -r, 0, r, r, 0, -r, r, 0], f: [0, 1, 2, 0, 2, 3] }), z: -.2, g: 1 });
 }
 const mul = (a, b) => a.map((_, i) => { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + i % 4] * b[(i >> 2) * 4 + k]; return s; });
@@ -622,7 +627,7 @@ function frame() {
   const R = [ca, -sa, 0], F = [sa * ce, ca * ce, -se], Up = [sa * se, ca * se, ce], T = [0, 0, B.H * .45], E = T.map((v, i) => v - F[i] * dist), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const V = [R[0], Up[0], -F[0], 0, R[1], Up[1], -F[1], 0, R[2], Up[2], -F[2], 0, -dot(R, E), -dot(Up, E), dot(F, E), 1], k = 1 / Math.tan(fov / 2), n = dist * .05, f = dist * 4;
   gl.uniformMatrix4fv(U.m, false, mul([k / asp, 0, 0, 0, 0, k, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0], V)); gl.uniform3fv(U.E, E); gl.uniform3fv(U.c, rgb(S.color)); gl.uniform1f(U.R, W * .5); gl.uniform1f(U.l, lamp); gl.uniform1f(U.b, S.use === 'bild' ? 1 : 0);
-  for (const d of draws) { d.g === 1 ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND); gl.depthMask(d.g !== 1); if (d.g === 2) gl.bindTexture(gl.TEXTURE_2D, texs[d.i]); gl.uniform1f(U.g, d.g); gl.uniform3f(U.o, 0, 0, d.z); gl.bindVertexArray(d.vao); gl.drawArrays(gl.TRIANGLES, 0, d.n); }
+  for (const d of draws) { d.g === 1 ? gl.enable(gl.BLEND) : gl.disable(gl.BLEND); gl.depthMask(d.g !== 1); if (d.g === 2) gl.bindTexture(gl.TEXTURE_2D, texs[d.i]); gl.uniform1f(U.g, d.g); gl.uniform3fv(U.c, rgb(d.c || S.color)); gl.uniform3f(U.o, 0, 0, d.z); gl.bindVertexArray(d.vao); gl.drawArrays(gl.TRIANGLES, 0, d.n); }
 }
 const ptrs = new Map(); let pinch = 0;
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, e); pinch = 0; });
