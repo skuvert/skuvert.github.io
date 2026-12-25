@@ -517,8 +517,9 @@ return PALETTE[material].filter((c) => !inStock.has(c.n.toLowerCase()));
 
 const initialState = {
 stepId: "project", service: null, sizeIdx: null, complexIdx: null,
-gen: null, // { g, h, art } Gramm, Druckstunden und Art (topf, deko) aus einem Generator, ersetzt die Grössenstufe
+gen: null, // { g, h, art } Gramm, Druckstunden und Art (topf, deko, schild) aus einem Generator, ersetzt die Grössenstufe
 name: "", description: "", qty: "1", material: "PLA", colors: [],
+sign: [], // QR-Schild: [Farbe Schild, Farbe Code und Schrift], colors folgt daraus
 firstName: "", lastName: "", email: "", phone: "", notes: "",
 payment: "link", invoiceConfirmed: false,
 delivery: null, // "pickup" | "ship" – nur bei Druck/Komplett-Paket
@@ -658,7 +659,28 @@ bodyEl.innerHTML = `<p>Der Inhalt konnte hier nicht geladen werden.</p>
 }
 
 const ON_REQUEST = "Preis auf Anfrage";
-const extraColors = () => Math.max(0, s.colors.length - 1);
+const isSign = () => !!s.gen && s.gen.art === "schild";
+// Beim QR-Schild steckt die zweite Farbe schon im Preis des Generators.
+const extraColors = () => (isSign() ? 0 : Math.max(0, s.colors.length - 1));
+const SIGN_SLOTS = ["Schild", "Code und Schrift"];
+function setSign(i, name) {
+s.sign = [0, 1].map((k) => (k === i ? name : s.sign[k]) || "");
+s.colors = s.sign.filter(Boolean);
+}
+// Was an den zwei Farben noch nicht stimmt. Handys lesen nur dunkle Codes auf hellem Grund zuverlässig.
+function signProblem() {
+const [a, b] = s.sign;
+if (!a || !b) return "Bitte wähle eine Farbe für das Schild und eine für Code und Schrift.";
+const all = [...effectiveMaterials()[s.material].colors, ...PALETTE[s.material]];
+const lum = (n) => {
+const h = (all.find((c) => c.n === n) || {}).h;
+if (!/^#[0-9a-f]{6}$/i.test(h || "")) return null;
+return [1, 3, 5].reduce((sum, p, i) => { const v = parseInt(h.slice(p, p + 2), 16) / 255; return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
+};
+const x = lum(a), y = lum(b);
+if (a !== b && (x === null || y === null || (x + 0.05) / (y + 0.05) >= 3)) return "";
+return "Mit diesen Farben kann ein Handy den Code schlecht lesen. Nimm für das Schild eine helle und für den Code eine deutlich dunklere Farbe.";
+}
 // Beträge im Schweizer Stil: 12.– statt 12.00, 20.50 bleibt 20.50.
 function chf(v) { return v.toFixed(2).replace(/\.00$/, ".–"); }
 
@@ -747,7 +769,7 @@ m += `Beschreibung:\n${s.description}\n`;
 if (s.service !== "design") {
 m += `\nMATERIAL & FARBE\n`;
 m += `Material : ${s.material}\n`;
-m += `Farbe(n) : ${s.colors.length ? s.colors.join(", ") : "-"}\n`;
+m += isSign() ? SIGN_SLOTS.map((n, i) => `Farbe ${n} : ${s.sign[i] || "-"}\n`).join("") : `Farbe(n) : ${s.colors.length ? s.colors.join(", ") : "-"}\n`;
 if (extraColors() > 0) m += `Mehrfarbig : Ja (${s.colors.length} Farben)\n`;
 if (isSeries()) {
 const stockNames = new Set((effectiveMaterials()[s.material].colors || []).map((c) => c.n.toLowerCase()));
@@ -1018,7 +1040,7 @@ return hint ? `<div class="save-next">${esc(hint)}</div>` : "";
 function sideSummaryHtml() {
 const known = priceKnown();
 const val = (v) => (v ? `<span class="v">${esc(v)}</span>` : `<span class="v dim">noch offen</span>`);
-const colorSummary = s.colors.join(", ");
+const colorSummary = isSign() && s.colors.length ? SIGN_SLOTS.map((n, i) => `${n}: ${s.sign[i] || "offen"}`).join(", ") : s.colors.join(", ");
 const matValue = s.material + (colorSummary ? " · " + colorSummary : "");
 return `<div class="side-head">Deine Anfrage</div>
 <div class="side-body">
@@ -1101,12 +1123,14 @@ ${filesHtml()}
 function stepMaterialHtml() {
 const mats = effectiveMaterials();
 const keys = materialList();
-if (!keys.includes(s.material)) { s.material = keys[0]; s.colors = []; } // gewähltes Material nicht (mehr) verfügbar
+if (!keys.includes(s.material)) { s.material = keys[0]; s.colors = []; s.sign = []; } // gewähltes Material nicht (mehr) verfügbar
 const series = isSeries();
 const desc = mats[s.material].desc;
 const stock = mats[s.material].colors;                 // vorrätig (aus Dashboard-Bestand)
 const order = series ? orderableColors(s.material, stock) : []; // nur Kleinserie: Rest bestellbar
-const swatch = (c) => `<div class="color-swatch-wrap${s.colors.includes(c.n) ? " selected" : ""}" data-color="${esc(c.n)}"${STOCK_LEVELS[c.l] ? ` title="${esc(c.n)}: ${STOCK_LEVELS[c.l]}"` : ""}>
+// QR-Schild: Schwarz auf Weiss ist vorgewählt, wenn beides da ist
+if (isSign() && !s.sign.length) [/^weiss/i, /^schwarz/i].forEach((re, i) => setSign(i, ([...stock, ...order].find((c) => re.test(c.n)) || {}).n));
+const swatchFor = (slot) => (c) => `<div class="color-swatch-wrap${(slot === null ? s.colors.includes(c.n) : s.sign[slot] === c.n) ? " selected" : ""}" data-color="${esc(c.n)}"${slot === null ? "" : ` data-slot="${slot}"`}${STOCK_LEVELS[c.l] ? ` title="${esc(c.n)}: ${STOCK_LEVELS[c.l]}"` : ""}>
 <div class="color-swatch" style="background:${c.h}"></div>
 <span>${esc(c.n)}</span>
 ${STOCK_LEVELS[c.l] ? `${stockBars(c.l)}<span class="sr-stock">${STOCK_LEVELS[c.l]}</span>` : ""}
@@ -1121,7 +1145,7 @@ const lowNote = low.length
 const surchargeNote = extraColors() > 0
 ? `<div class="mat-desc" style="margin-top:10px">Mehrfarbig gewählt (+${COLOR_FACTOR * 100} % auf den Druckanteil je Zusatzfarbe): Bitte in der Beschreibung genau angeben, welche Farbe wohin kommt, oder ein Referenzbild mitschicken.</div>`
 : "";
-const colorBlock = series
+const colorBlock = (swatch) => series
 ? `<div class="cg-label">Ab Lager – sofort verfügbar</div>
 ${stock.length ? `<div class="color-row">${stock.map(swatch).join("")}</div>${legend}` : `<div class="mat-desc">Aktuell nichts an ${esc(s.material)} am Lager.</div>`}
 <div class="cg-label" style="margin-top:16px">Weitere Farben – auf Bestellung <span class="cg-note">(+3–7 Arbeitstage)</span></div>
@@ -1134,8 +1158,15 @@ return `<div>
 <div class="chip-row">${keys.map((m) => `<div class="mat-chip${s.material === m ? " selected" : ""}" data-material="${m}">${m}</div>`).join("")}</div>
 <div class="mat-desc">${esc(desc)}</div>
 </div>
-<div class="rf-field">${label("Farbe (Mehrfachauswahl möglich, jede weitere Farbe +15 % auf den Druckanteil)", true)}
-${colorBlock}
+${isSign()
+? `<div class="rf-field">${label("Farbe des Schilds (hell)", true)}
+${colorBlock(swatchFor(0))}
+</div>
+<div class="rf-field">${label("Farbe für Code und Schrift, beim Aufsteller auch für den Fuss (dunkel)", true)}
+${colorBlock(swatchFor(1))}
+${s.sign[0] && s.sign[1] && signProblem() ? `<div class="stock-note">${signProblem()}</div>` : ""}`
+: `<div class="rf-field">${label("Farbe (Mehrfachauswahl möglich, jede weitere Farbe +15 % auf den Druckanteil)", true)}
+${colorBlock(swatchFor(null))}`}
 ${lowNote}
 ${surchargeNote}
 </div>
@@ -1250,6 +1281,7 @@ if (needsComplexity() && s.complexIdx === null) { alert("Bitte eine Komplexität
 if (!(parseInt(s.qty, 10) >= 1)) { alert("Bitte eine Menge ab 1 Stück angeben."); return false; }
 }
 if (id === "material") {
+if (isSign()) { const p = signProblem(); if (p) alert(p); return !p; }
 if (!s.material || s.colors.length === 0) { alert("Bitte Material und mindestens eine Farbe wählen."); return false; }
 }
 return true;
@@ -1267,7 +1299,7 @@ render();
 
 function attachListeners() {
 mount.querySelectorAll("[data-service]").forEach((el) => {
-el.addEventListener("click", () => { s.service = el.dataset.service; s.gen = null; s.sizeIdx = null; s.complexIdx = null; s.colors = []; render(); });
+el.addEventListener("click", () => { s.service = el.dataset.service; s.gen = null; s.sizeIdx = null; s.complexIdx = null; s.colors = []; s.sign = []; render(); });
 });
 mount.querySelectorAll("[data-size]").forEach((el) => {
 el.addEventListener("click", () => { s.sizeIdx = Number(el.dataset.size); render(); });
@@ -1276,11 +1308,12 @@ mount.querySelectorAll("[data-complex]").forEach((el) => {
 el.addEventListener("click", () => { s.complexIdx = Number(el.dataset.complex); render(); });
 });
 mount.querySelectorAll("[data-material]").forEach((el) => {
-el.addEventListener("click", () => { s.material = el.dataset.material; s.colors = []; render(); });
+el.addEventListener("click", () => { s.material = el.dataset.material; s.colors = []; s.sign = []; render(); });
 });
 mount.querySelectorAll("[data-color]").forEach((el) => {
 el.addEventListener("click", () => {
 const c = el.dataset.color;
+if (el.dataset.slot) { setSign(Number(el.dataset.slot), c); render(); return; }
 s.colors = s.colors.includes(c) ? s.colors.filter((x) => x !== c) : [...s.colors, c];
 render();
 });

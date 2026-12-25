@@ -78,7 +78,6 @@ main{grid-area:m;position:relative;height:100vh;height:100dvh;display:grid;grid-
 #fields label+label,#fields .g2,#texts label+label{margin-top:10px}#fields .ck{margin-top:6px}
 #code{overflow-wrap:anywhere;background:var(--surface);border-radius:12px;padding:8px 12px;font-size:13px;color:var(--mute);margin:12px 0 0}
 #icons{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}#icons button{width:41px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:14px;font-size:13px}#icons svg{width:24px;height:24px;fill:var(--deep)}
-#cols{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px}#cols button{height:44px;border-radius:14px;padding:0;position:relative;display:grid;place-items:center}#cols i{width:20px;height:20px;border-radius:5px}#cols [aria-pressed=true]{outline:3px solid var(--blue);outline-offset:2px;box-shadow:none}
 #dims .g2{align-items:end}
 @media(max-width:820px){.foot .sp{display:none}}
 </style>
@@ -96,7 +95,7 @@ main{grid-area:m;position:relative;height:100vh;height:100dvh;display:grid;grid-
   <h2 id="hData"></h2><div id="fields"></div><p id="code"></p>
   <h2 id="hForm"></h2><div id="forms"></div><div id="dims" class="mt"></div>
   <h2 id="hText"></h2><div id="texts"></div>
-  <h2 id="hCol"></h2><div id="cols"></div><div id="own" class="g2"></div>
+  <p class="mute mt" id="lCol"></p>
   <details id="set"><summary id="hSet"></summary><div id="settings" class="mt"></div></details>
   <p class="legal"><span id="lLegal"></span><br><a href="https://www.skuvert.ch/impressum.html">Impressum</a> · <a href="https://www.skuvert.ch/datenschutz.html">Datenschutz</a></p>
 </aside>
@@ -379,9 +378,6 @@ function to3mf(pls, S, nameOf, title) {
     ...(bbl && hand ? [['Metadata/custom_gcode_per_layer.xml', X + `<custom_gcodes_per_layer><plate><plate_info id="1"/><layer top_z="${at}" type="1" extruder="1" color="" extra="" gcode="M400 U1"/><mode value="SingleExtruder"/></plate></custom_gcodes_per_layer>`]] : []),
   ]);
 }
-// Kontrast nach WCAG und ob die Platte heller ist als der Code
-const lum = h => [1, 3, 5].map(i => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }).reduce((s, c, i) => s + c * [.2126, .7152, .0722][i], 0);
-const readable = S => (lum(S.c1) + .05) / (lum(S.c2) + .05) >= 4;
 const DEFAULTS = { use: 'wlan', form: 'steh', w: 90, frame: true, screws: false, c1: '#ffffff', c2: '#1b1d22', ssid: '', pw: '', open: false, hidden: false, show: true, review: '', menu: '', web: '', name: '', org: '', tel: '', mail: '', site: '', head: '', sub: '', icon: '', cap1: 'Netzwerk', cap2: 'Passwort', printer: 'a1', bedW: 220, bedD: 220, change: 'ams' };
 </script>
 <script>
@@ -392,8 +388,8 @@ const ORDER = new URLSearchParams(location.search).has('anfrage');   // von skuv
 let S = { ...DEFAULTS, t: {}, wf: { steh: 90, wand: 120, tag: 50 }, lang: (navigator.language || 'de').startsWith('de') ? 'de' : 'en' }, E = null, B = null, view = '3d', hist = [], dirty = true, before = null, demo = false;
 const t = (de, en) => S.lang === 'de' ? de : en, r0 = x => Math.round(x), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const cm = v => (Math.round(v) / 10).toLocaleString(S.lang === 'de' ? 'de-CH' : 'en');
-try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.t && o.wf && FORMS_OK(o)) S = { ...S, ...o, pw: '' }; } catch { }   // das Passwort wird nie gespeichert
-function FORMS_OK(o) { return ['steh', 'wand', 'tag'].includes(o.form) && ['wlan', 'review', 'menu', 'web', 'kontakt', 'fund'].includes(o.use) && ['steh', 'wand', 'tag'].every(k => Number.isFinite(o.wf[k])) && [o.c1, o.c2].every(c => /^#[0-9a-f]{6}$/i.test(c)) && (o.printer === 'own' || !!PRINTERS[o.printer]) && ['ssid', 'review', 'menu', 'web', 'name', 'org', 'tel', 'mail', 'site'].every(k => typeof o[k] === 'string'); }
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.t && o.wf && FORMS_OK(o)) S = { ...S, ...o, pw: '', c1: S.c1, c2: S.c2 }; } catch { }   // das Passwort wird nie gespeichert
+function FORMS_OK(o) { return ['steh', 'wand', 'tag'].includes(o.form) && ['wlan', 'review', 'menu', 'web', 'kontakt', 'fund'].includes(o.use) && ['steh', 'wand', 'tag'].every(k => Number.isFinite(o.wf[k])) && (o.printer === 'own' || !!PRINTERS[o.printer]) && ['ssid', 'review', 'menu', 'web', 'name', 'org', 'tel', 'mail', 'site'].every(k => typeof o[k] === 'string'); }
 
 // ---------- Vorschlaege ----------
 const NAME = u => ({ wlan: t('Gäste-WLAN', 'Guest Wi-Fi'), review: t('Bewertung', 'Review'), menu: t('Speisekarte', 'Menu'), web: t('Webseite', 'Website'), kontakt: t('Kontakt', 'Contact'), fund: t('Fundsache', 'Lost and found') })[u];
@@ -431,7 +427,6 @@ const WHY = () => ({ ssid: t('Trag den Namen deines WLANs ein.', 'Enter the name
 // Was stimmt noch nicht? missing: auch fehlende Angaben melden (beim Herunterladen und Bestellen)
 function problem(missing) {
   const c = content(S), need = [...c.need, ...(qr(c.text) ? [] : ['long'])].filter(n => missing || !/^(ssid|pw|url|tel|name|contact)$/.test(n)); if (need.length) return WHY()[need[0]];
-  if (!readable(E)) return t('So kann ein Handy den Code schlecht lesen. Nimm für das Schild eine helle und für den Code eine dunkle Farbe.', 'Phones will struggle to read this code. Use a light colour for the sign and a dark one for the code.');
   if (B.L.tight) return t('Ein Text ist zu lang und würde zu klein. Kürze ihn oder mach das Schild breiter.', 'A text is too long and would print too small. Shorten it or make the sign wider.');
   const p = E.printer === 'own' ? t('dein Druckbett', 'your print bed') : 'Bambu Lab ' + PRINTERS[E.printer].name;
   if (!room(E, B) && !(missing === 'order')) return t(`Zu gross für: ${p}. Mach das Schild schmaler oder wähle in den Einstellungen einen grösseren Drucker.`, `Too large for: ${p}. Make the sign narrower or pick a larger printer in the settings.`);
@@ -447,11 +442,10 @@ const chk = (k, label) => `<label class="ck"><input type="checkbox" id="${k}" da
 const sel = (k, label, opts) => `<label for="${k}">${label}<select id="${k}" data-k="${k}">${opts.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select></label>`;
 const svg = k => { const F = k === 'sterne' ? [ICONS[k]()[2]] : ICONS[k](), P = F.flat(2), X = P.map(p => p[0]), a = Math.min(...X), w = Math.max(...X) - a, m = Math.max(w, 1); return `<svg viewBox="${(a - (m - w) / 2).toFixed(2)} ${(-.5 - m / 2).toFixed(2)} ${m.toFixed(2)} ${m.toFixed(2)}" aria-hidden="true"><path fill-rule="evenodd" d="${F.flat().map(r => 'M' + r.map(([x, y]) => x.toFixed(3) + ' ' + (-y).toFixed(3)).join('L') + 'Z').join('')}"/></svg>`; };
 const FORMS = () => [['steh', t('Aufsteller', 'Table stand'), 'M12 2h20v24H12zM6 28h32v6H6z'], ['wand', t('Wandschild', 'Wall sign'), 'M10 3h24a3 3 0 013 3v26a3 3 0 01-3 3H10a3 3 0 01-3-3V6a3 3 0 013-3zm12 3a2 2 0 100 4 2 2 0 000-4zm0 22a2 2 0 100 4 2 2 0 000-4z'], ['tag', t('Anhänger', 'Tag'), 'M17 2h10a4 4 0 014 4v26a4 4 0 01-4 4H17a4 4 0 01-4-4V6a4 4 0 014-4zm5 3a3 3 0 100 6 3 3 0 000-6z']];
-const PAIRS = [['#ffffff', '#1b1d22'], ['#ffffff', '#1e4c8a'], ['#f2e8d5', '#5a3a22'], ['#ffffff', '#1f5c3d'], ['#ffd23f', '#1b1d22'], ['#ffffff', '#9b1c2e']];
 const ICON_NAMES = () => ({ wifi: 'WLAN', sterne: t('Sterne', 'Stars'), besteck: t('Besteck', 'Cutlery'), person: 'Person', handy: 'Handy', herz: t('Herz', 'Heart'), at: '@' });
 function panel() {
   const u = S.use; document.documentElement.lang = S.lang; document.title = t('QR-Schild-Generator: Gäste-WLAN, Bewertung, Speisekarte', 'QR sign generator: guest Wi-Fi, reviews, menus');
-  for (const [id, a, b] of [['title1', 'QR-Schild ', 'QR sign '], ['title2', 'Generator', 'generator'], ['hUse', 'Wofür ist das Schild?', 'What is the sign for?'], ['hData', 'Was kommt in den Code?', 'What goes into the code?'], ['hForm', 'Form', 'Shape'], ['hText', 'Text auf dem Schild', 'Text on the sign'], ['hCol', 'Farben', 'Colours'], ['hSet', 'Einstellungen', 'Settings'],
+  for (const [id, a, b] of [['title1', 'QR-Schild ', 'QR sign '], ['title2', 'Generator', 'generator'], ['hUse', 'Wofür ist das Schild?', 'What is the sign for?'], ['hData', 'Was kommt in den Code?', 'What goes into the code?'], ['hForm', 'Form', 'Shape'], ['hText', 'Text auf dem Schild', 'Text on the sign'], ['lCol', ORDER ? 'Hier siehst du das Schild in Schwarz-Weiss. Die beiden Farben wählst du danach im Anfrageformular.' : 'Hier siehst du das Schild in Schwarz-Weiss. Beim Drucken nimmst du für das Schild ein helles und für den Code ein dunkles Filament.', ORDER ? 'The sign is shown in black and white here. You pick both colours in the request form afterwards.' : 'The sign is shown in black and white here. Print the sign in a light filament and the code in a dark one.'], ['hSet', 'Einstellungen', 'Settings'],
     ['t3d', '3D', '3D'], ['tflat', 'Code testen', 'Test the code'], ['undo', 'Rückgängig', 'Undo'], ['help', 'Anleitung', 'Guide'], ['lGram', 'Filament', 'filament'], ['lTime', 'Druckzeit ca.', 'print time, approx.'], ['lSize', 'cm breit × hoch', 'cm wide × tall'], ['lPrice', 'Richtpreis CHF', 'estimate, CHF'], ['order', 'Drucken lassen', 'Have it printed'], ['save', '3MF herunterladen', 'Download 3MF'],
     ['lLegal', ORDER ? 'Deine Angaben bleiben in deinem Browser, bis du eine Anfrage abschickst. Dann stecken sie im Code der Druckdatei, auch das WLAN-Passwort.' : 'Deine Angaben bleiben in deinem Browser. Sie stecken im Code der Druckdatei, auch das WLAN-Passwort.', ORDER ? 'Your details stay in your browser until you send a request. They are then part of the code in the print file, including the Wi-Fi password.' : 'Your details stay in your browser. They are part of the code in the print file, including the Wi-Fi password.']]) $(id).textContent = t(a, b);
   $('lang').textContent = t('EN', 'DE'); $('lang').ariaLabel = t('Switch to English', 'Auf Deutsch wechseln');
@@ -466,8 +460,6 @@ function panel() {
   $('lDim').textContent = (S.wf[S.form] < min ? t(`Dieser Code braucht mindestens ${cm(min)} cm, damit jedes Handy ihn liest. `, `This code needs at least ${cm(min)} cm so every phone can read it. `) : '') + note;
   put('texts', `<label for="head">${t('Titel', 'Title')}<input id="head" data-t="head" maxlength="60" autocomplete="off"></label>` + (u === 'wlan' ? chk('show', S.open ? t('Name auch aufs Schild schreiben', 'Also print the name') : t('Name und Passwort auch aufs Schild schreiben', 'Also print name and password')) : `<label for="sub">${t('Unter dem Code', 'Below the code')}<input id="sub" data-t="sub" maxlength="60" autocomplete="off"></label>`)
     + `<label class="mt">${t('Symbol', 'Symbol')}</label><div id="icons"><button id="i-" data-icon="" aria-pressed="${!E.icon}">${t('ohne', 'none')}</button>${Object.keys(ICONS).map(k => `<button id="i-${k}" data-icon="${k}" aria-pressed="${E.icon === k}" aria-label="${ICON_NAMES()[k]}" title="${ICON_NAMES()[k]}">${svg(k)}</button>`).join('')}</div>`);
-  put('cols', PAIRS.map(([a, b], i) => `<button id="p-${i}" data-pair="${i}" aria-pressed="${S.c1 === a && S.c2 === b}" aria-label="${t('Farbpaar', 'Colour pair')} ${i + 1}" style="background:${a}"><i style="background:${b}"></i></button>`).join(''));
-  put('own', `<label for="c1">${t('Schild', 'Sign')}<input type="color" id="c1" data-k="c1"></label><label for="c2">${S.form === 'steh' ? t('Code, Schrift und Fuss', 'Code, text and base') : t('Code und Schrift', 'Code and text')}<input type="color" id="c2" data-k="c2"></label>`);
   put('settings', `<div class="g2">${sel('printer', t('Drucker', 'Printer'), Object.entries(PRINTERS).map(([k, p]) => [k, k === 'own' ? t('Anderer', 'Other') : p.name]))}${sel('change', t('Farbwechsel', 'Colour change'), [['ams', t('automatisch (AMS)', 'automatic (AMS)')], ['hand', t('von Hand', 'by hand')]])}</div>`
     + (S.printer === 'own' ? `<div class="g2 mt"><label for="bedW">${t('Bett Breite', 'Bed width')} (mm)<input id="bedW" type="number" min="80" max="1000"></label><label for="bedD">${t('Bett Tiefe', 'Bed depth')} (mm)<input id="bedD" type="number" min="80" max="1000"></label></div>` : '')
     + `<p class="mute">${S.printer === 'own' ? t('Für andere Drucker enthält die 3MF nur die Form. Druck mit 0.2-mm-Schichten und wechsle die Farbe auf 3 mm Höhe.', 'For other printers the 3MF holds the shape only. Print with 0.2 mm layers and change the colour at a height of 3 mm.') : S.change === 'hand' ? t('Der Drucker hält auf 3 mm Höhe an. Dann legst du das dunkle Filament ein und druckst weiter.', 'The printer pauses at a height of 3 mm. Load the dark filament and resume.') : t('Filament 1 ist das Schild, Filament 2 der Code. Es braucht nur einen einzigen Farbwechsel pro Schild.', 'Filament 1 is the sign, filament 2 the code. There is only one colour change per sign.')}</p>`);
@@ -483,7 +475,7 @@ const side = document.querySelector('aside'), own = (k, v) => { S.t = { ...S.t, 
 side.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.use && d.use !== S.use) commit(() => { S.use = d.use; if (d.use === 'fund') S.form = 'tag'; else if (S.form === 'tag') S.form = 'steh'; if (S.form === 'tag') S.frame = false; else S.frame = true; });
-  else if (d.form && d.form !== S.form) commit(() => { S.form = d.form; S.frame = d.form !== 'tag'; }); else if ('icon' in d) commit(() => own('icon', d.icon)); else if (d.pair) commit(() => { [S.c1, S.c2] = PAIRS[d.pair]; }); else if (b.id === 'lang') { S.lang = t('en', 'de'); solve(); }
+  else if (d.form && d.form !== S.form) commit(() => { S.form = d.form; S.frame = d.form !== 'tag'; }); else if ('icon' in d) commit(() => own('icon', d.icon)); else if (b.id === 'lang') { S.lang = t('en', 'de'); solve(); }
 });
 side.addEventListener('input', e => { const x = e.target, { k, t: q } = x.dataset; if (x.type === 'checkbox' || x.tagName === 'SELECT' || x.type === 'number') return; if (k) live(() => { S[k] = x.value; }); else if (q) live(() => own(q, x.value)); });
 side.addEventListener('change', e => {
@@ -515,10 +507,10 @@ $('order').onclick = async () => {
   const pr = [S.printer, 'x2d', 'a2l'].find(p => p !== 'own' && room({ ...E, printer: p }, B));   // Kunde hat vielleicht keinen Drucker gewählt
   if (!pr) return say(t('So gross können wir es nicht drucken. Mach das Schild etwas schmaler.', 'We cannot print it this large. Make the sign a little narrower.'));
   try {
-    const e = estimate(E, B), hex = c => ({ '#ffffff': 'Weiss', '#1b1d22': 'Schwarz', '#1e4c8a': 'Dunkelblau', '#f2e8d5': 'Beige', '#5a3a22': 'Braun', '#1f5c3d': 'Dunkelgrün', '#ffd23f': 'Gelb', '#9b1c2e': 'Dunkelrot' }[c] || c); await park(await make({ ...E, printer: pr, change: 'ams' }));
+    const e = estimate(E, B); await park(await make({ ...E, printer: pr, change: 'ams' }));
     const info = S.use === 'wlan' ? `WLAN «${S.ssid}»${S.open ? ' ohne Passwort' : ' (Passwort steckt nur in der Druckdatei)'}` : content(S).text.replace(/\n/g, ', ');
     sessionStorage.setItem('skv-generator', JSON.stringify({ name: label(), file: fileName(), idb: true, g: e.g, h: e.h, art: 'schild',
-      description: `Aus dem QR-Schild-Generator: ${{ steh: 'Aufsteller mit Fuss', wand: S.screws ? 'Wandschild mit zwei Schraubenlöchern' : 'Wandschild zum Aufkleben', tag: 'Anhänger mit Loch' }[S.form]}.\nInhalt: ${info}\nFarben: Schild ${hex(S.c1)}, Code und Schrift ${hex(S.c2)}.\nCa. ${r0(e.g)} g, ${e.h.toFixed(1)} h pro Stück.` }));
+      description: `Aus dem QR-Schild-Generator: ${{ steh: 'Aufsteller mit Fuss', wand: S.screws ? 'Wandschild mit zwei Schraubenlöchern' : 'Wandschild zum Aufkleben', tag: 'Anhänger mit Loch' }[S.form]}.\nInhalt: ${info}\nCa. ${r0(e.g)} g, ${e.h.toFixed(1)} h pro Stück.` }));
     location.href = '../#anfrage';
   } catch { say(t('Das hat nicht geklappt. Lade die 3MF herunter und häng sie auf skuvert.ch an deine Anfrage an.', 'That did not work. Download the 3MF and attach it to your request on skuvert.ch.')); }
 };

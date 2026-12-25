@@ -1,7 +1,7 @@
 // Prüft den Kern der Seite: node test.mjs  (schreibt mit "node test.mjs datei.3mf '{"use":"web","web":"skuvert.ch"}'" zusätzlich ein Beispiel)
 import fs from 'node:fs'; import assert from 'node:assert/strict';
 const src = process.env.CORE ? fs.readFileSync(process.env.CORE, 'utf8') : fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8').match(/<script id="core">([\s\S]*?)<\/script>/)[1];
-const C = new Function(src + ';return {DEFAULTS,SLOT,TILT,MOD,QUIET,UP,THICK,GAP,ICONS,FONT,SANS,MONO,qr,content,phone,link,build,least,volume,plates,to3mf,estimate,room,readable,inset}')();
+const C = new Function(src + ';return {DEFAULTS,SLOT,TILT,MOD,QUIET,UP,THICK,GAP,ICONS,FONT,SANS,MONO,qr,content,phone,link,build,least,volume,plates,to3mf,estimate,room,inset}')();
 
 function check({ v, f }, what) {   // dicht, sauber, Volumen positiv
   const e = new Map(), K = v.length;
@@ -16,7 +16,7 @@ assert.equal(txt({ ssid: 'Haus;1', pw: 'a"b\\c:d,e' }), 'WIFI:T:WPA;S:Haus\\;1;P
 assert.equal(txt({ use: 'web', web: ' skuvert.ch/x ' }), 'https://skuvert.ch/x'); assert.equal(txt({ use: 'fund', tel: '079 123 45 67' }), 'tel:+41791234567'); assert.equal(C.phone('+41 (0)79 123 45 67'), '+41791234567'); assert.equal(C.phone('0041 79 123 45 67'), '+41791234567');
 assert.equal(txt({ use: 'kontakt', name: 'Anna Maria Muster', org: 'Muster, AG', mail: 'a@b.ch' }), 'BEGIN:VCARD\nVERSION:3.0\nN:Muster;Anna Maria\nFN:Anna Maria Muster\nORG:Muster\\, AG\nEMAIL:a@b.ch\nEND:VCARD');
 assert.equal(need({}), 'ssid,pw'); assert.equal(need({ ssid: 'a', pw: '1234567' }), 'pwlen'); assert.equal(need({ use: 'web', web: 'skuvert' }), 'badurl'); assert.equal(need({ use: 'web', web: 'javascript:alert(1)' }), 'badurl'); assert.equal(need({ use: 'web', web: 'www.skuvert.ch' }), ''); assert.equal(need({ use: 'fund', tel: '12' }), 'badtel');
-assert.equal(C.qr('x'.repeat(500)), null); assert.ok(C.readable(D) && !C.readable({ ...D, c1: D.c2, c2: D.c1 }) && !C.readable({ ...D, c2: '#d9a441' }));
+assert.equal(C.qr('x'.repeat(500)), null);
 let seed = +(process.env.SEED || 1); const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const U = (a, b) => a + rnd() * (b - a), any = l => l[Math.floor(rnd() * l.length)], sans = [...C.SANS.keys()], word = (n, l = sans) => Array.from({ length: n }, () => any(l)).join('').trim() || 'x';
 let n = 0;
