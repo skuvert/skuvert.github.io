@@ -227,8 +227,14 @@ transition: color .2s ease, background .25s ease;
 }
 .nav-links a:hover, .nav-links a.is-active { color: var(--ink); background: rgba(46,104,174,.08); }
 .nav .glass-btn { padding: 10px 18px; font-size: 14px; margin-left: 4px; }
+/* Schmale Fenster: Menü enger, damit alle Punkte Platz haben */
+@media (max-width: 1000px) {
+.nav-word { display: none; }
+.nav-links a { padding: 9px 10px; }
+}
 @media (max-width: 860px) {
 .nav-links { display: none; }
+.nav-word { display: inline; }
 .nav { top: 12px; }
 }
 
@@ -883,6 +889,8 @@ a.biz-ref:hover { box-shadow: var(--shadow-md), inset 0 1px 0 #fff; transform: t
 .ex-cta { display: flex; justify-content: center; margin-top: 18px; }
 /* ---------- Generatoren ---------- */
 .gen-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px; max-width: 940px; margin: 0 auto; }
+/* Genau vier Karten: 2 x 2 statt 3 + 1 */
+@media (min-width: 700px) { .gen-grid:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, 1fr); } }
 .gen-card { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-lg); background: #fff; border: 1px solid var(--border); box-shadow: var(--shadow-md); }
 .gen-img { aspect-ratio: 8 / 5; overflow: hidden; background: var(--surface); }
 .gen-img img { width: 100%; height: 100%; object-fit: cover; }
