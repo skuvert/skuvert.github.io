@@ -316,11 +316,11 @@ function build(S) {
   const parts = [{ id: 'sign', dims: [L.W, L.H, THICK + UP], box: base.box, m: [{ mesh: base, z: 0, ext: 1 }, { mesh: art, z: THICK, ext: 2 }] }]; if (st) parts.push({ id: 'foot', dims: st.mesh.dims, box: st.mesh.box, m: [{ mesh: st.mesh, z: 0, ext: 2 }] });
   return { text, need, Q, L, parts, st, size: [L.W, st ? L.H * Math.cos(TILT) + 3 : L.H] };
 }
-// Gramm und Druckzeit, geeicht an Slices mit aehnlichen Geschwindigkeiten (PrusaSlicer). Enthaelt 10 bis 15 Minuten Vorbereitung je Platte
+// Gramm und Druckzeit, geeicht an Bambu Studio 02.09 (A2L: Schild 61 min, Fuss 27 min)
 const DENS = 1.24;
 function estimate(S, B) {
   const [base, art] = B.parts[0].m.map(m => volume(m.mesh) / 1000), foot = B.st ? volume(B.st.mesh) / 1000 : 0;
-  return { g: (base * .66 + art + foot * .42) * DENS, h: (base * 75 + art * 260 + foot * 48 + 900 + (B.st ? 420 : 0)) / 3600 };
+  return { g: (base * .66 + art + foot * .42) * DENS, h: (base * 55 + art * 260 + foot * 44 + 700 + (B.st ? 420 : 0)) / 3600 };
 }
 function room(S, B) { const b = bedOf(S); return B.parts.every(p => p.dims[0] <= b.w && p.dims[1] <= b.d); }
 const plates = (S, B) => { const b = bedOf(S); return B.parts.map(p => ({ id: p.id, items: [{ p, x: b.x0 + b.w / 2 - (p.box[0] + p.box[2]) / 2, y: b.y0 + b.d / 2 - (p.box[1] + p.box[3]) / 2 }] })); };
