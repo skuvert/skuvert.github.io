@@ -1372,6 +1372,20 @@ if (qtyNum() < SERIES_MIN) s.qty = String(SERIES_MIN);
 render();
 }));
 
+// Grosse 3MF (lithofanie/) liegen in der IndexedDB statt im sessionStorage. Einmal abholen, dann löschen.
+function parkedFile() {
+return new Promise((ok, no) => {
+const r = indexedDB.open("skv-generator", 1);
+r.onupgradeneeded = () => r.result.createObjectStore("datei");
+r.onerror = () => no(r.error);
+r.onsuccess = () => {
+const x = r.result.transaction("datei", "readwrite"), st = x.objectStore("datei"), q = st.get("3mf");
+q.onsuccess = () => st.delete("3mf");
+x.oncomplete = () => { r.result.close(); q.result ? ok(q.result) : no(new Error("keine Datei")); };
+x.onerror = x.onabort = () => no(x.error);
+};
+});
+}
 // Aus einem Generator (z. B. schubladen/?anfrage): Angaben und 3MF liegen im sessionStorage dieses Tabs.
 (async () => {
 let g = null;
@@ -1379,7 +1393,7 @@ try { g = JSON.parse(sessionStorage.getItem("skv-generator")); sessionStorage.re
 if (!g || !g.name) return;
 const known = window.skvPreis && g.g > 0 && g.h > 0; // sonst wie Übergrösse: Preis auf Anfrage
 Object.assign(s, { service: "print", stepId: "model", gen: known ? { g: +g.g, h: +g.h, art: g.art } : null, sizeIdx: known ? null : SIZES.findIndex((z) => z.custom), name: String(g.name), description: String(g.description || "") });
-try { addFiles([new File([await (await fetch(g.data)).blob()], g.file)]); }
+try { addFiles([new File([g.idb ? await parkedFile() : await (await fetch(g.data)).blob()], g.file)]); }
 catch (err) { console.warn("Datei aus dem Generator nicht übernommen", err); alert("Die 3MF-Datei konnte nicht übernommen werden. Bitte lade sie im Generator herunter und füge sie hier an."); }
 render();
 document.getElementById("anfrage").scrollIntoView({ block: "start" });

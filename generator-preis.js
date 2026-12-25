@@ -1,4 +1,4 @@
-// Richtpreis für alle Generatoren (schubladen/, vasen/) und das Anfrageformular. Nur hier ändern.
+// Richtpreis für alle Generatoren (schubladen/, vasen/, lithofanie/) und das Anfrageformular. Nur hier ändern.
 // Eckwerte von Simon: Schubladen-Set 455 g, 19 h = CHF 45–65; Vase für Wasser 18 cm (160 g, 6.4 h) = CHF 18–26; Blumentopf rund 5 Franken mehr als diese Vase;
 // kleine Vasen deutlich günstiger als grosse. Darum gilt hier kein Mindestauftragswert, wie im Formular bei Mini und Klein.
 window.skvPreis = (() => {
