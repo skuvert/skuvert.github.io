@@ -328,13 +328,15 @@ function orderTypeLabel() { return isSeries() ? `Kleinserie (${qtyNum()} Stück)
 
 // ===== Zahlungsmethoden =====
 // Basis gilt für Einzelaufträge; Kleinserien erhalten zusätzlich "Rechnung".
-// Eine einfache Sammel-Option: nach der Bestätigung kommt ein Zahlungslink,
-// über den mit Karte, TWINT, Apple/Google Pay u.a. bezahlt werden kann
+// "Zahlungslink" = Sammel-Option: nach der Bestätigung kommt ein Link,
+// über den mit Karte, Apple/Google Pay oder Klarna bezahlt werden kann
 // (Anbietername bewusst nicht genannt – Kunden kennen ihn oft nicht).
 const PAY_BASE = [
-{ key: "link", label: "Zahlungslink – Karte, TWINT, Apple/Google Pay u. a. (nach Bestätigung)" },
+{ key: "link", label: "Zahlungslink – Karte, Apple/Google Pay, Klarna u. a. (nach Bestätigung)", title: "Zahlungslink", sub: "Karte, Apple Pay, Google Pay oder Klarna. Den Link bekommst du nach der Bestätigung." },
+// Eigene Auswahl, damit in der Anfrage sofort steht, dass jemand mit TWINT zahlen will.
+{ key: "twint", label: "TWINT (nach Bestätigung)", title: "TWINT", sub: "Bequem mit der TWINT-App. Die Angaben zum Bezahlen bekommst du nach der Bestätigung." },
 ];
-const PAY_INVOICE = { key: "invoice", label: "Rechnung (Zahlung nach Erhalt)" };
+const PAY_INVOICE = { key: "invoice", label: "Rechnung (Zahlung nach Erhalt)", title: "Rechnung", sub: "Zahlung nach Erhalt der Ware, Zahlungsziel 14 Tage." };
 const INVOICE_TEXT = "Ich bestätige verbindlich, dass ich mich mit Absenden dieser Anfrage zur Zahlung der Rechnung nach Erhalt der Ware verpflichte, sofern das Angebot von mir bestätigt wurde. Zahlungsziel: 14 Tage nach Rechnungsstellung.";
 function paymentOptions() { return isSeries() ? [...PAY_BASE, PAY_INVOICE] : PAY_BASE; }
 function payLabel(key) { const f = [...PAY_BASE, PAY_INVOICE].find((p) => p.key === key); return f ? f.label : "-"; }
@@ -1150,7 +1152,7 @@ return `<div class="rf-field">${label("Zahlungsmethode", true)}
 <div class="pay-select">
 ${opts.map(
 (o) => `<div class="pay-option${s.payment === o.key ? " selected" : ""}" data-payment="${o.key}">
-<span class="dot"></span><span>${esc(o.label)}</span>
+<span class="dot"></span><span><strong>${esc(o.title)}</strong><br><small>${esc(o.sub)}</small></span>
 </div>`
 ).join("")}
 </div>
