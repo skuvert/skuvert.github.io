@@ -188,7 +188,7 @@ function volume({ v, f }) {
 
 // ---------- Aufbau ----------
 const GAP = .4;                                                            // Spiel zwischen gesteckten Teilen
-const POST = { lip: 2, gap: TMAX + GAP, from: 7, to: 11 };                 // Pfosten der Laterne: Aussenlippe, Nut, Nut von/bis ab Ecke
+const POST = { lip: 3, to: 10.5 }, BOX = { r: 3, rim: 5 };                 // Laterne: Dicke und Breite der Eckpfosten. Einsatz mit den Bildern: Eckradius, Rand neben dem Bild
 const FLOOR = 5, SKIRT = 6, WALL = 2.4, SEAM = 5, TILT = .85;              // Bodenstärke, Kragen des Deckels, Deckelwand, Steg zwischen Bildern, Dachneigung
 const LIGHTS = { puck: { d: 62.2, h: 27.6 }, tee: { d: 39, h: 21 } };      // Bambu Lab Puck Light B-KC007, LED-Teelicht
 const lightOf = S => LIGHTS[S.light] || { d: S.lightD, h: S.lightH };
@@ -198,8 +198,8 @@ const picSize = S => S.use === 'zylinder' ? [Math.PI * S.cd / S.cn - SEAM, S.ch]
 // Flächen mit Bild. wins: Bildfenster auf der (abgewickelten) Fläche, Masse ab links unten
 function surfaces(S) {
   const [w, h] = picSize(S), win = (x, z, slot) => ({ x, z, w, h, slot });
-  if (S.use === 'zylinder') return [{ W: Math.PI * S.cd, H: h + 15, R: S.cd / 2, wins: Array.from({ length: S.cn }, (_, i) => win(i * Math.PI * S.cd / S.cn + SEAM / 2, 7, i)) }];
-  if (S.use === 'laterne') return [0, 1, 2, 3].map(i => ({ W: w + 9.2, H: h + 12, wins: [win(4.6, 5, i)] }));
+  if (S.use === 'zylinder') return [{ W: Math.PI * S.cd, H: h + 15, R: S.cd / 2, D: S.cd, wins: Array.from({ length: S.cn }, (_, i) => win(i * Math.PI * S.cd / S.cn + SEAM / 2, 7, i)) }];
+  if (S.use === 'laterne') { const s = w / 2 + BOX.rim, L = 2 * s + BOX.r * TAU / 4; return [{ W: 4 * L, H: h + 12, s, D: 2 * (s + BOX.r), wins: [0, 1, 2, 3].map(i => win(i * L + (L - w) / 2, 5, i)) }]; }     // vier Wände, an den Ecken verbunden
   return [{ W: w + 6, H: h + 7, lean: LEAN, wins: [win(3, 4, 0)] }];
 }
 // Materialstärke an den Punkten eines Gitters mit nx * ny Feldern. pics[slot] = { w, h, a }: Helligkeit 0..1, Zeile 0 oben
@@ -215,12 +215,18 @@ function relief(sf, pics, nx, ny) {
 // Gitterweite: 0.4 mm, bei grossen Flächen gröber, damit die Datei handlich bleibt
 const pitch = S => Math.max(.4, Math.sqrt(surfaces(S).reduce((s, f) => s + f.W * f.H, 0) / 36e4));
 const cells = (sf, p) => [Math.ceil(sf.W / p), Math.ceil(sf.H / p)];
-function sheet(sf, T, nx, ny) {  // Bild als Körper: aussen glatt, innen Relief. Flach oder als Rohr
+// Aussenlinie einer umlaufenden Fläche bei u = 0..1: Punkt und Normale. Kreis, oder Quadrat mit runden Ecken (beginnt in der Ecke vorne links)
+function loop(sf, u) {
+  if (sf.R) { const a = TAU * u, c = Math.cos(a), s = Math.sin(a); return [sf.R * c, sf.R * s, c, s]; }
+  const { r } = BOX, s = sf.s, q = TAU / 8, k = Math.floor(u * 4) % 4, d = (u * 4 - Math.floor(u * 4)) * sf.W / 4, e = d - r * q, a = e < 0 ? e / r : e > 2 * s ? (e - 2 * s) / r : 0;
+  const n = Math.sin(a), m = -Math.cos(a), x = Math.min(2 * s, Math.max(0, e)) - s + r * n, y = -s + r * m, c = [1, 0, -1, 0][k], t = [0, 1, 0, -1][k]; return [x * c - y * t, x * t + y * c, n * c - m * t, n * t + m * c];
+}
+function sheet(sf, T, nx, ny) {  // Bild als Körper: aussen glatt, innen Relief. Flach oder umlaufend
   const v = [], f = [], X = nx + 1, quad = (a, b, c, d) => f.push(a, b, c, a, c, d);
-  if (sf.R) {
-    const n = nx, at = (i, j) => j * n + i % n, o = n * (ny + 1);
-    for (let j = 0; j <= ny; j++) for (let i = 0; i < n; i++) { const a = TAU * i / n, r = sf.R - T[j * X + i]; v.push(r * Math.cos(a), r * Math.sin(a), j / ny * sf.H); }
-    for (const z of [0, sf.H]) for (let i = 0; i < n; i++) v.push(sf.R * Math.cos(TAU * i / n), sf.R * Math.sin(TAU * i / n), z);
+  if (sf.D) {
+    const P = Array.from({ length: nx }, (_, i) => loop(sf, i / nx)), n = nx, at = (i, j) => j * n + i % n, o = n * (ny + 1);
+    for (let j = 0; j <= ny; j++) for (let i = 0; i < n; i++) { const [x, y, p, q] = P[i], t = T[j * X + i]; v.push(x - p * t, y - q * t, j / ny * sf.H); }
+    for (const z of [0, sf.H]) for (const [x, y] of P) v.push(x, y, z);
     for (let i = 0; i < n; i++) { const k = (i + 1) % n; for (let j = 0; j < ny; j++) quad(at(k, j), at(i, j), at(i, j + 1), at(k, j + 1)); quad(o + i, o + k, o + n + k, o + n + i); quad(at(i, 0), at(k, 0), o + k, o + i); quad(at(k, ny), at(i, ny), o + n + i, o + n + k); }
     return finish(v, f);
   }
@@ -250,11 +256,11 @@ function ribs(sf) {
   const m = new Mesh(), z = sf.H * .8, D = depth(sf), p = [[.3, 0], [D, 0], [D, 3], [z * LEAN + TMAX + 2, z], [z * LEAN + .3, z]];
   for (const x of [0, sf.W - RIB]) m.prism(p, x, x + RIB, (y, z, x) => [x, y, z]); return m.done();
 }
-function lanternFrame(S, A, H) {  // Sockel mit vier Eckpfosten, in deren Nuten die Bilder von oben gleiten
-  const { lip: l, gap: g, from: s, to: e } = POST, i = l + g + l, m = new Mesh(), sec = r => square(r, 6), q = 4;
+function lanternFrame(S, A, H) {  // Sockel mit vier Eckpfosten als Rahmen. Der Einsatz mit den vier Bildern wird von oben hineingestellt
+  const { lip: l, to: e } = POST, m = new Mesh(), sec = r => square(r, 6), q = 4;
   m.turn(disc(A + 4, FLOOR, sec)); seat(m, S);
   const arc = Array.from({ length: 7 }, (_, k) => { const a = Math.PI + k / 6 * Math.PI / 2; return [q + q * Math.cos(a), q + q * Math.sin(a)]; });
-  const p = [...arc, [e, 0], [e, l], [s, l], [s, l + g], [e, l + g], [e, i], [i, i], [i, e], [l + g, e], [l + g, s], [l, s], [l, e], [0, e]];
+  const p = [...arc, [e, 0], [e, l], [l, l], [l, e], [0, e]];
   for (let k = 0; k < 4; k++) { const c = [1, 0, -1, 0][k], d = [0, 1, 0, -1][k], put = (x, y, h) => { x -= A; y -= A; return [x * c - y * d, x * d + y * c, h]; }; m.prism(p, FLOOR - .5, FLOOR + H, put); m.prism([[e - 1, 0], [2 * A - e + 1, 0], [2 * A - e + 1, l], [e - 1, l]], FLOOR - .5, FLOOR + 4, put); }
   return m.done();
 }
@@ -268,7 +274,7 @@ function build(S) {
   const sf = surfaces(S), parts = []; let A = 0, size, H, rib = null;
   if (S.use === 'bild') { rib = ribs(sf[0]); size = rib.dims.slice(0, 2); H = sf[0].H; }
   else {
-    A = S.use === 'laterne' ? sf[0].W / 2 + POST.from + .3 : S.cd / 2; const sec = S.use === 'laterne' ? r => square(r, r > A ? 4 + r - A : 4 * r / A) : circle;
+    A = S.use === 'laterne' ? sf[0].D / 2 + GAP + POST.lip : S.cd / 2; const sec = S.use === 'laterne' ? r => square(r, r > A ? 4 + r - A : 4 * r / A) : circle;
     parts.push({ id: 'base', mesh: S.use === 'laterne' ? lanternFrame(S, A, sf[0].H) : foot(S), pos: 0, solid: S.use === 'laterne' ? .75 : .5 });
     const L = lid(A + GAP, sec); parts.push({ id: 'lid', mesh: L, pos: FLOOR + sf[0].H - SKIRT + .2, solid: 1 }); size = L.dims.slice(0, 2).map(x => Math.max(x, 2 * A + 8)); H = FLOOR + sf[0].H - SKIRT + L.dims[2];
   }
@@ -280,16 +286,15 @@ function estimate(S, B, mean) {
   const lit = B.sf.reduce((s, f, i) => s + f.W * f.H * mean[i], 0) / 1000 + B.ribCm3, rest = B.parts.reduce((s, p) => s + p.cm3, 0);
   return { g: (lit + rest) * DENS, h: (lit * 1000 / (.42 * S.layer * 55) + rest * 1000 / 4.6 + 300 * (B.parts.length + 1) + B.sf[0].H / S.layer * 2.5 * B.sf.length) / 3600 };
 }
-// Platte 1: Bilder stehend, der Länge nach in Fahrtrichtung des Betts. Danach jedes andere Teil auf eigener Platte
-const ROW = 17;
+// Platte 1: das Teil mit den Bildern, stehend. Danach jedes andere Teil auf eigener Platte
 function room(S, B) {
   const b = bedOf(S), p = PRINTERS[S.printer], top = S.printer === 'own' ? S.bedH : p.H, f = B.sf[0];
-  const xy = (f.R ? f.R * 2 <= Math.min(b.w, b.d) : B.rib ? B.size[0] + 12 <= b.d && B.size[1] + 12 <= b.w : f.W + 12 <= b.d && B.sf.length * ROW <= b.w) && B.parts.every(p => p.mesh.dims[0] <= b.w && p.mesh.dims[1] <= b.d);
+  const xy = (f.D ? f.D <= Math.min(b.w, b.d) : B.size[0] + 12 <= b.d && B.size[1] + 12 <= b.w) && B.parts.every(p => p.mesh.dims[0] <= b.w && p.mesh.dims[1] <= b.d);
   return { xy, z: Math.max(f.H, ...B.parts.map(p => p.mesh.dims[2])) <= top };
 }
 function plates(S, B, sheets) {
   const b = bedOf(S), cx = b.x0 + b.w / 2, cy = b.y0 + b.d / 2, mid = m => ({ ang: 0, x: cx - (m.box[0] + m.box[2]) / 2, y: cy - (m.box[1] + m.box[3]) / 2 });
-  const lit = sheets.map((mesh, i) => ({ p: { id: 'pic', nr: i + 1, mesh }, ...(B.sf[i].R ? mid(mesh) : B.rib ? { ang: Math.PI / 2, x: cx + B.size[1] / 2, y: cy - B.size[0] / 2 } : { ang: Math.PI / 2, x: cx + (i - (sheets.length - 1) / 2) * ROW + TMAX / 2, y: cy - B.sf[i].W / 2 }) }));
+  const lit = sheets.map(mesh => ({ p: { id: 'pic', mesh }, ...(B.rib ? { ang: Math.PI / 2, x: cx + B.size[1] / 2, y: cy - B.size[0] / 2 } : mid(mesh)) }));
   return [{ id: 'pic', items: lit }, ...B.parts.map(p => ({ id: p.id, items: [{ p, ...mid(p.mesh) }] }))];
 }
 // Bilder: volles Material, viele Wände (folgen den Konturen), Haftrand. Übrige Teile mit 0.2-mm-Schichten
@@ -429,7 +434,7 @@ const num = (id, label, v, a, b) => `<label for="${id}">${label}<input id="${id}
 const sel = (id, label, v, opts) => `<label for="${id}">${label}<select id="${id}">${opts.map(([k, n]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
 const rng = (id, label, v, a, b, st, unit = '') => `<label for="${id}" class="rg"><span>${label}</span><output id="o-${id}">${v}${unit}</output><input id="${id}" type="range" min="${a}" max="${b}" step="${st}" value="${v}" data-u="${unit}"></label>`;
 const USES = () => [['bild', t('Bild zum Hinstellen', 'Standing picture'), t('Ein Foto aus einem Stück, leicht nach hinten geneigt. Das Licht stellst du selbst dahinter.', 'One photo in one piece, leaning back slightly. You place a light behind it.'), 'M6 3h28v26H6zM2 31h36v5H2z'],
-  ['laterne', t('Laterne', 'Lantern'), t('Vier Fotos zum Einschieben, mit Dach und Platz für ein Licht.', 'Four photos that slide in, with a roof and room for a light.'), 'M20 1l3 3-1 3c4 4 8 6 13 8H5c5-2 9-4 13-8l-1-3zM7 17h26v15H7zM4 33h32v4H4z'],
+  ['laterne', t('Laterne', 'Lantern'), t('Vier Fotos aus einem Stück, in einem Rahmen mit Dach und Platz für ein Licht.', 'Four photos in one piece, set in a frame with a roof and room for a light.'), 'M20 1l3 3-1 3c4 4 8 6 13 8H5c5-2 9-4 13-8l-1-3zM7 17h26v15H7zM4 33h32v4H4z'],
   ['zylinder', t('Zylinder', 'Cylinder'), t('Ein bis drei Fotos rundherum, mit Deckel, Fuss und Platz für ein Licht.', 'One to three photos all around, with lid, base and room for a light.'), 'M20 1l3 3-1 2c4 2 7 4 9 7H9c2-3 5-5 9-7l-1-2zM10 15h20v17H10zM7 33h26v4H7z']];
 const LIGHT = () => [['puck', 'Bambu Lab Puck Light', t('Ø 62 mm, kabellos mit 3 AAA-Batterien, Fernbedienung und Farbwechsel', 'Ø 62 mm, cordless with 3 AAA batteries, remote and colour change')], ['tee', t('LED-Teelicht', 'LED tealight'), t('Ø 39 mm, warm und schwach. Schön im Dunkeln, tagsüber kaum sichtbar', 'Ø 39 mm, warm and dim. Lovely in the dark, barely visible by day')], ['own', t('Eigenes Licht', 'Your own light'), t('Durchmesser selbst eingeben', 'Enter the diameter yourself')]];
 function thumbs() { for (const c of $('thumbs').querySelectorAll('canvas')) { const r = lums[+c.dataset.k]; if (!r || c.key === keys[+c.dataset.k]) continue; c.key = keys[+c.dataset.k]; c.width = r.w; c.height = r.h; c.getContext('2d').drawImage(r.lit, 0, 0); } }
@@ -452,7 +457,7 @@ function panel() {
   $('shop').innerHTML = `<p><a href="../licht/" target="_blank" rel="noopener">${t('Passendes Licht bestellen', 'Where to buy a light')}</a></p>` + (ORDER ? `<label class="ck"><input type="checkbox" id="withLight"${S.withLight ? ' checked' : ''}><span>${t('Licht bei «Drucken lassen» mitbestellen. Der Preis dafür kommt mit dem Angebot dazu.', 'Order a light with “Have it printed”. Its price is added in the quote.')}</span></label>` : '');
   $('settings').innerHTML = `<div class="g2">${sel('printer', t('Drucker', 'Printer'), S.printer, Object.entries(PRINTERS).map(([k, p]) => [k, k === 'own' ? t('Anderer', 'Other') : p.name]))}${box ? `<label for="color">${t('Farbe Gestell', 'Frame colour')}<input type="color" id="color" value="${S.color}"></label>` : ''}</div>`
     + (S.printer === 'own' ? `<div class="g3 mt">${num('bedW', t('Bett Breite', 'Bed width') + ' (mm)', S.bedW, 80, 1000)}${num('bedD', t('Bett Tiefe', 'Bed depth') + ' (mm)', S.bedD, 80, 1000)}${num('bedH', t('Bauhöhe', 'Build height') + ' (mm)', S.bedH, 80, 1000)}</div><p class="mute">${t('Für andere Drucker enthält die 3MF nur die Form. Druck die Bilder mit 100 % Füllung, 0.12-mm-Schichten und einem Haftrand von 5 mm.', 'For other printers the 3MF holds the shape only. Print the pictures with 100 % infill, 0.12 mm layers and a 5 mm brim.')}</p>` : '')
-    + `<div class="mt">${sel('layer', t('Schichthöhe der Bilder', 'Layer height of the pictures'), S.layer, [[.12, t('0.12 mm (fein, empfohlen)', '0.12 mm (fine, recommended)')], [.16, '0.16 mm'], [.2, t('0.2 mm (schneller, gröber)', '0.2 mm (faster, coarser)')]])}</div><p class="mute">${t('Nimm für die Bilder weisses PLA. Sie müssen stehend gedruckt werden, so sind sie in der Datei schon ausgerichtet.', 'Use white PLA for the pictures. They must be printed standing up, which is how the file has them.')}${box ? t(' Fuss und Deckel sind auf eigenen Platten, die Farbe dort ist frei.', ' Base and lid are on their own plates in any colour you like.') : ''}</p>`;
+    + `<div class="mt">${sel('layer', t('Schichthöhe der Bilder', 'Layer height of the pictures'), S.layer, [[.12, t('0.12 mm (fein, empfohlen)', '0.12 mm (fine, recommended)')], [.16, '0.16 mm'], [.2, t('0.2 mm (schneller, gröber)', '0.2 mm (faster, coarser)')]])}</div><p class="mute">${t('Nimm für die Bilder weisses PLA. Sie müssen stehend gedruckt werden, so sind sie in der Datei schon ausgerichtet.', 'Use white PLA for the pictures. They must be printed standing up, which is how the file has them.')}${box ? t(` ${NAMES().base} und Deckel sind auf eigenen Platten, die Farbe dort ist frei.`, ` ${NAMES().base} and lid are on their own plates in any colour you like.`) : ''}</p>`;
   if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus({ preventScroll: true });
 }
 const side = document.querySelector('aside');
@@ -475,14 +480,14 @@ $('lamp').onclick = () => { lamp = lamp ? 0 : 1; if (view !== '3d') view = '3d';
 for (const [id, v] of [['t3d', '3d'], ['tcrop', 'crop']]) $(id).onclick = () => { view = v; drawView(); };
 
 // ---------- Ausgabe ----------
-const NAMES = () => ({ pic: t('Bild', 'Picture'), base: S.use === 'laterne' ? t('Gestell', 'Frame') : t('Fuss', 'Base'), lid: t('Deckel', 'Lid') });
+const NAMES = () => ({ pic: count(S) > 1 ? t('Bilder', 'Pictures') : t('Bild', 'Picture'), base: S.use === 'laterne' ? t('Gestell', 'Frame') : t('Fuss', 'Base'), lid: t('Deckel', 'Lid') });
 const label = () => `${{ bild: 'Lichtbild', laterne: 'Lichtbild-Laterne', zylinder: 'Lichtbild-Zylinder' }[S.use]} ${r0(Math.max(...B.size)) / 10} × ${r0(B.H) / 10} cm`;
 const fileName = () => `${{ bild: t('lichtbild', 'lithophane'), laterne: t('lichtbild-laterne', 'lithophane-lantern'), zylinder: t('lichtbild-zylinder', 'lithophane-cylinder') }[S.use]}-${r0(Math.max(...B.size))}x${r0(B.H)}.3mf`;
 async function make(s) {         // rechnet die Bilder in voller Auflösung
   const q = pitch(s), [w, h] = picSize(s), full = [], out = [], N = NAMES(), rest = () => new Promise(r => setTimeout(r));
   for (let k = 0; k < count(s); k++) full.push(raster(k, w / q, h / q));
   for (const sf of B.sf) { await rest(); const [nx, ny] = cells(sf, q); out.push(sheet(sf, relief(sf, full, nx, ny), nx, ny)); }
-  await rest(); return to3mf(plates(s, B, out).map(p => ({ ...p, name: p.id === 'pic' && B.sf.length > 1 ? t('Bilder', 'Pictures') : N[p.id] })), s, p => N[p.id] + (p.nr && B.sf.length > 1 ? ' ' + p.nr : ''), label());
+  await rest(); return to3mf(plates(s, B, out).map(p => ({ ...p, name: N[p.id] })), s, p => N[p.id], label());
 }
 async function busy(b, fn) { const x = b.textContent; $('save').disabled = $('order').disabled = true; b.textContent = t('Wird berechnet …', 'Calculating …'); await new Promise(r => setTimeout(r, 30)); try { await fn(); } finally { $('save').disabled = $('order').disabled = false; b.textContent = x; } }
 $('save').onclick = () => busy($('save'), async () => {
@@ -500,7 +505,7 @@ $('order').onclick = () => {
     try {
       const e = estimate(S, B, mean); await park(await make({ ...S, printer: pr })); const [w, h] = picSize(S), l = LIGHTS[S.light] && S.light === 'puck' ? 'Bambu Lab Puck Light' : S.light === 'tee' ? 'LED-Teelicht' : `eigenes Licht Ø ${S.lightD} mm`;
       sessionStorage.setItem('skv-generator', JSON.stringify({ name: label(), file: fileName(), idb: true, g: e.g, h: e.h,
-        description: `Aus dem Lichtbild-Generator: ${{ bild: 'ein Bild mit angewachsenen Stützen, 7 Grad geneigt', laterne: 'Laterne mit vier Bildern', zylinder: `Zylinder mit ${S.cn === 1 ? 'einem Bild' : S.cn + ' Bildern'}, Durchmesser ${S.cd / 10} cm` }[S.use]}.\nBildgrösse ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm, Bilder in weissem PLA, Schichthöhe ${S.layer} mm.${S.use === 'bild' ? '' : `\nPlatz für: ${l}.`}\nLicht mitbestellen: ${S.withLight ? 'ja' : 'nein'}. Ca. ${r0(e.g)} g, ${e.h.toFixed(1)} h.` }));
+        description: `Aus dem Lichtbild-Generator: ${{ bild: 'ein Bild mit angewachsenen Stützen, 7 Grad geneigt', laterne: 'Laterne, vier Bilder als ein Teil zum Hineinstellen in den Rahmen', zylinder: `Zylinder mit ${S.cn === 1 ? 'einem Bild' : S.cn + ' Bildern'}, Durchmesser ${S.cd / 10} cm` }[S.use]}.\nBildgrösse ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm, Bilder in weissem PLA, Schichthöhe ${S.layer} mm.${S.use === 'bild' ? '' : `\nPlatz für: ${l}.`}\nLicht mitbestellen: ${S.withLight ? 'ja' : 'nein'}. Ca. ${r0(e.g)} g, ${e.h.toFixed(1)} h.` }));
       location.href = '../#anfrage';
     } catch { say(t('Das hat nicht geklappt. Lade die 3MF herunter und häng sie auf skuvert.ch an deine Anfrage an.', 'That did not work. Download the 3MF and attach it to your request on skuvert.ch.')); }
   });
@@ -594,25 +599,27 @@ function vbo(a, k, n) {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, k * 4, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, k * 4, 12); if (k > 6) { gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, k * 4, 24); }
   return { vao, b, n };
 }
-function shell(sf, i) {          // Bildfläche der Vorschau: Platte oder Rohr mit Textur
-  const a = [], N = sf.R ? 120 : 1, put = (u, z, r) => { if (sf.R) { const w = TAU * (u - (sf.wins[0].x + sf.wins[0].w / 2) / sf.W) - TAU / 4, c = Math.cos(w), s = Math.sin(w); return [c * r, s * r, z * sf.H + FLOOR, c, s, 0, u, z]; }
-    const x = (u - .5) * sf.W, y = sf.lean ? r + z * sf.H * LEAN - B.size[1] / 2 : r - B.A, k = S.use === 'laterne' ? i : 0, c = [1, 0, -1, 0][k], s = [0, 1, 0, -1][k]; return [x * c - y * s, x * s + y * c, z * sf.H + (sf.lean ? 0 : FLOOR), s, -c, 0, u, z]; };
-  const out = sf.R || (S.use === 'laterne' ? POST.lip + GAP / 2 : 0), inn = sf.R ? sf.R - TMAX : out + TMAX, flip = q => { q[3] *= -1; q[4] *= -1; return q; }, up = q => { q[3] = q[4] = 0; q[5] = 1; return q; };
-  for (let k = 0; k < N; k++) { const u = k / N, w = (k + 1) / N; a.push(put(u, 0, out), put(w, 0, out), put(w, 1, out), put(u, 0, out), put(w, 1, out), put(u, 1, out)); a.push(...[put(w, 0, inn), put(u, 0, inn), put(u, 1, inn), put(w, 0, inn), put(u, 1, inn), put(w, 1, inn)].map(flip)); a.push(...[put(u, 1, out), put(w, 1, out), put(w, 1, inn), put(u, 1, out), put(w, 1, inn), put(u, 1, inn)].map(up)); }
-  if (!sf.R) for (const [u, p, q] of [[0, inn, out], [1, out, inn]]) a.push(put(u, 0, p), put(u, 0, q), put(u, 1, q), put(u, 0, p), put(u, 1, q), put(u, 1, p));
+function shell(sf) {             // Bildfläche der Vorschau: Platte oder umlaufende Wand mit Textur
+  // r: Abstand von der Aussenseite nach innen. Beim Zylinder zeigt Bild 1 nach vorne
+  const a = [], turn = sf.R ? .75 - (sf.wins[0].x + sf.wins[0].w / 2) / sf.W : 0, arc = BOX.r * TAU / 8 / sf.W, put = (u, z, r) => { if (sf.D) { const [x, y, c, s] = loop(sf, (u + turn) % 1); return [x - c * r, y - s * r, z * sf.H + FLOOR, c, s, 0, u, z]; }
+    return [(u - .5) * sf.W, r + z * sf.H * LEAN - B.size[1] / 2, z * sf.H, 0, -1, 0, u, z]; };
+  const us = sf.R ? Array.from({ length: 121 }, (_, k) => k / 120) : sf.D ? [0, 1, 2, 3].flatMap(k => [0, arc / 2, arc, .25 - arc, .25 - arc / 2].map(x => k / 4 + x)).concat(1) : [0, 1];
+  const out = 0, inn = TMAX, flip = q => { q[3] *= -1; q[4] *= -1; return q; }, up = q => { q[3] = q[4] = 0; q[5] = 1; return q; };
+  for (let k = 1; k < us.length; k++) { const u = us[k - 1], w = us[k]; a.push(put(u, 0, out), put(w, 0, out), put(w, 1, out), put(u, 0, out), put(w, 1, out), put(u, 1, out)); a.push(...[put(w, 0, inn), put(u, 0, inn), put(u, 1, inn), put(w, 0, inn), put(u, 1, inn), put(w, 1, inn)].map(flip)); a.push(...[put(u, 1, out), put(w, 1, out), put(w, 1, inn), put(u, 1, out), put(w, 1, inn), put(u, 1, inn)].map(up)); }
+  if (!sf.D) for (const [u, p, q] of [[0, inn, out], [1, out, inn]]) a.push(put(u, 0, p), put(u, 0, q), put(u, 1, q), put(u, 0, p), put(u, 1, q), put(u, 1, p));
   return vbo(new Float32Array(a.flat()), 8, a.length);
 }
 const texs = [], texKey = [];
 function upload() {
   B.sf.forEach((sf, i) => {        // mittlere Stärke und Textur je Fläche
     const key = [S.use, sf.W, sf.H, ...sf.wins.map(w => keys[w.slot])].join('|'); if (texKey[i] === key) return; texKey[i] = key;
-    const q = Math.max(.5, Math.sqrt(sf.W * sf.H / 9e4)), [nx, ny] = cells(sf, q), T = relief(sf, lums, nx, ny), W = nx + 1, im = new ImageData(W, ny + 1); let s = 0;
+    const q = Math.max(.5, Math.sqrt(sf.W * sf.H / 24e4)), [nx, ny] = cells(sf, q), T = relief(sf, lums, nx, ny), W = nx + 1, im = new ImageData(W, ny + 1); let s = 0;
     T.forEach((x, j) => { s += x; const v = 255 * seen(x), o = ((ny - (j / W | 0)) * W + j % W) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = v; im.data[o + 3] = 255; }); mean[i] = s / T.length;
     if (!gl) return; const c = canvas(W, ny + 1); c.getContext('2d').putImageData(im, 0, 0); texs[i] ??= gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texs[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   });
   if (!gl) return; for (const d of draws) { gl.deleteBuffer(d.b); gl.deleteVertexArray(d.vao); }
-  draws = [...B.sf.map((sf, i) => ({ ...shell(sf, i), z: 0, g: 2, i })), ...B.parts.map(p => ({ ...buf(p.mesh), z: p.pos, g: 0 }))];
+  draws = [...B.sf.map((sf, i) => ({ ...shell(sf), z: 0, g: 2, i })), ...B.parts.map(p => ({ ...buf(p.mesh), z: p.pos, g: 0 }))];
   if (B.rib) { const v = B.rib.v.map((x, i) => x - (i % 3 === 0 ? B.size[0] / 2 : i % 3 === 1 ? B.size[1] / 2 : 0)); draws.push({ ...buf({ v, f: B.rib.f }), z: 0, g: 0, c: '#e9e9e4' }); }
   const r = Math.max(...B.size) * 1.9; draws.unshift({ ...buf({ v: [-r, -r, 0, r, -r, 0, r, r, 0, -r, r, 0], f: [0, 1, 2, 0, 2, 3] }), z: -.2, g: 1 });
 }

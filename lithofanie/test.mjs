@@ -1,7 +1,7 @@
 // Prüft den Kern der Seite: node test.mjs  (schreibt mit "node test.mjs datei.3mf '{"use":"zylinder"}'" zusätzlich ein Beispiel)
 import fs from 'node:fs'; import assert from 'node:assert/strict';
 const src = process.env.CORE ? fs.readFileSync(process.env.CORE, 'utf8') : fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8').match(/<script id="core">([\s\S]*?)<\/script>/)[1];
-const C = new Function(src + ';return {DEFAULTS,TMIN,TMAX,POST,FLOOR,SKIRT,build,surfaces,relief,sheet,cells,pitch,plates,to3mf,volume,thick,seen,tone,least,picSize,count,estimate,room,lightOf}')();
+const C = new Function(src + ';return {DEFAULTS,TMIN,TMAX,POST,BOX,loop,FLOOR,SKIRT,build,surfaces,relief,sheet,cells,pitch,plates,to3mf,volume,thick,seen,tone,least,picSize,count,estimate,room,lightOf}')();
 
 function check({ v, f }, what, steep, buried = []) {   // dicht, Volumen positiv, stützfrei
   const e = new Map(), K = v.length;
@@ -29,14 +29,19 @@ for (let i = 0; i < +(process.env.N || 45); i++) {
   const what = JSON.stringify(S), B = C.build(S), pics = [0, 1, 2, 3].map(noise);
   for (const p of B.parts) { check(p.mesh, p.id + ' ' + what, true, [C.FLOOR - .5, p.mesh.dims[2] - 14.5]); n++; }
   for (const [k, m] of sheets(S, pics, 2).entries()) { check(m, 'Bild ' + k + ' ' + what, false); n++;
-    const f = B.sf[k]; if (!f.R) { let t = 9; let hi = 0; const N = f.lean ? m.v.length - 60 : m.v.length; for (let q = 1; q < N; q += 3) { const y = m.v[q] - m.v[q + 1] * (f.lean || 0); hi = Math.max(hi, y); if (y > .01) t = Math.min(t, y); } assert.ok(t >= C.TMIN - .003 && hi <= C.TMAX + .003, 'Stärke ' + t + ' bis ' + hi); } }
+    const f = B.sf[k]; if (f.s) { const h = f.D / 2; for (let q = 0; q < m.v.length; q += 3) { const a = Math.abs(m.v[q]), b = Math.abs(m.v[q + 1]), t = h - Math.max(a, b); if (Math.min(a, b) < f.s && t > .001) assert.ok(t >= C.TMIN - .003 && t <= C.TMAX + .003, 'Stärke ' + t); } }
+    if (!f.D) { let t = 9; let hi = 0; const N = f.lean ? m.v.length - 60 : m.v.length; for (let q = 1; q < N; q += 3) { const y = m.v[q] - m.v[q + 1] * (f.lean || 0); hi = Math.max(hi, y); if (y > .01) t = Math.min(t, y); } assert.ok(t >= C.TMIN - .003 && hi <= C.TMAX + .003, 'Stärke ' + t + ' bis ' + hi); } }
   if (S.use === 'bild') {   // Rippen: stützfrei, neben dem Bild, und der Schwerpunkt liegt sicher über der Standfläche
     check(B.rib, 'Rippen ' + what, true); n++; const w = B.sf[0].wins[0]; for (let q = 0; q < B.rib.v.length; q += 3) assert.ok(B.rib.v[q] <= w.x || B.rib.v[q] >= w.x + w.w, 'Rippe vor dem Bild');
     const m = sheets(S, pics, 2)[0]; let c = 0, V = 0; for (let q = 0; q < m.f.length; q += 3) { const [a, b, d] = [0, 1, 2].map(k => m.v.slice(m.f[q + k] * 3, m.f[q + k] * 3 + 3)), u = (a[0] * (b[1] * d[2] - b[2] * d[1]) - a[1] * (b[0] * d[2] - b[2] * d[0]) + a[2] * (b[0] * d[1] - b[1] * d[0])) / 6; V += u; c += u * (a[1] + b[1] + d[1]) / 4; }
     c /= V; assert.ok(c > 3 && B.size[1] - c > 12, 'kippt: ' + c + ' von ' + B.size[1]); }
-  // Passungen: Licht hat Platz, Bild steckt in der Nut, Deckel geht über die Pfosten
+  // Passungen: Licht hat Platz, Einsatz geht mit Spiel in den Rahmen, Bilder sind ganz sichtbar, Deckel geht über die Pfosten
   const r = C.lightOf(S).d / 2;
-  if (S.use === 'laterne') { assert.ok(B.A - C.POST.lip * 2 - C.POST.gap > r + 1, 'Licht zu gross ' + what); const engage = C.POST.to - (B.A - B.sf[0].W / 2); assert.ok(engage > 3 && engage < 4, 'Nut ' + engage); }
+  if (S.use === 'laterne') { const f = B.sf[0], box = sheets(S, pics, 1)[0].v, post = B.parts[0].mesh.v; let out = 0, tip = 0, inn = 1e9, corner = 1e9, gate = 1e9;
+    for (let k = 0; k < box.length; k += 3) { const a = Math.abs(box[k]), b = Math.abs(box[k + 1]); out = Math.max(out, a, b); tip = Math.max(tip, a + b); }
+    for (let k = 0; k < post.length; k += 3) if (post[k + 2] > C.FLOOR + 10) { const a = Math.abs(post[k]), b = Math.abs(post[k + 1]); inn = Math.min(inn, Math.max(a, b)); gate = Math.min(gate, a, b); if (Math.abs(a - b) < .01) corner = Math.min(corner, a + b); }
+    assert.ok(inn - out > .35 && inn - out < .45, `Spiel ${inn - out}`); assert.ok(corner - tip > .8, `Ecke klemmt ${corner - tip}`); assert.ok(gate > S.lw / 2 + .3, 'Pfosten vor dem Bild'); assert.ok(out - C.TMAX > r + 2.4 + 1, 'Licht zu gross ' + what);
+    for (let k = 0; k < 4; k++) { const w = f.wins[k], [x, y, a, b] = C.loop(f, (w.x + w.w / 2) / f.W); assert.ok(Math.abs(x - [0, 1, 0, -1][k] * out) < .01 && Math.abs(y - [-1, 0, 1, 0][k] * out) < .01 && Math.abs(a * x + b * y - out) < .01, 'Bild nicht mittig'); } }
   if (S.use === 'laterne') { const far = (m, lo, hi) => { const q = []; for (let k = 0; k < m.v.length; k += 3) if (m.v[k + 2] >= lo && m.v[k + 2] <= hi) q.push((Math.abs(m.v[k]) + Math.abs(m.v[k + 1])) / Math.SQRT2); return q; };   // Ecken: engste Stelle des Kragens gegen weiteste der Pfosten
     const post = Math.max(...far(B.parts[0].mesh, C.FLOOR + 10, 1e9)), v = B.parts[1].mesh.v, inner = []; for (let k = 0; k < v.length; k += 3) if (Math.abs(v[k + 2] - C.SKIRT) < .01) { const d = (Math.abs(v[k]) + Math.abs(v[k + 1])) / Math.SQRT2; if (Math.abs(Math.abs(v[k]) - Math.abs(v[k + 1])) < 1) inner.push(d); } assert.ok(Math.min(...inner) > post + .25, `Deckel klemmt an den Ecken: ${Math.min(...inner)} / ${post}`); }
   if (S.use === 'zylinder') assert.ok(S.cd / 2 - C.TMAX - .4 - 2 > r, 'Licht zu gross ' + what);
