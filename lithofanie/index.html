@@ -101,7 +101,7 @@ main.drop::after{content:"";position:absolute;inset:80px 18px 110px;border:3px d
   <p class="legal"><span id="lLegal"></span><br><a href="https://www.skuvert.ch/impressum.html">Impressum</a> · <a href="https://www.skuvert.ch/datenschutz.html">Datenschutz</a></p>
 </aside>
 <dialog id="tour" aria-labelledby="tourT"></dialog>
-<script src="../generator-preis.js"></script>
+<script src="../generator-preis.js?v=5"></script>
 <script id="core">
 // ===== Kern: Helligkeit zu Relief, Teile, 3MF. Kein DOM, laeuft auch in Node (test.mjs). Masse in mm. =====
 const EDGE = 3;                                                            // Abstand zum Bettrand
@@ -412,6 +412,7 @@ let queued = false;
 function live(fn) { before ??= JSON.stringify(S); fn(); if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (before) show(); }); }
 function settle() { if (!before) return; hist.push(before); before = null; solve(); }
 function solve() {
+  if (S.withLight) S.light = 'puck';
   if (S.use === 'laterne') S.lw = Math.max(S.lw, least(S)); if (S.use === 'zylinder') S.cd = Math.max(S.cd, least(S));
   cur = Math.min(cur, count(S) - 1); panel(); show(); drawView(); try { const { pics, ...o } = S; localStorage.setItem(KEY, JSON.stringify(o)); } catch { }
 }
@@ -419,7 +420,7 @@ function show() {
   look(); B = build(S); upload(); thumbs();
   const e = estimate(S, B, mean), min = r0(e.h * 60 / 10) * 10;
   $('nGram').textContent = r0(e.g / 5) * 5 + ' g'; $('nTime').textContent = `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`; $('nSize').textContent = `${cm(Math.max(...B.size))} × ${cm(B.H)}`;
-  if (ORDER && window.skvPreis) { $('sPrice').hidden = false; $('nPrice').textContent = skvPreis.spanne(skvPreis.gesamt(e)); }
+  if (ORDER && window.skvPreis) { $('sPrice').hidden = false; $('nPrice').textContent = skvPreis.spanne(skvPreis.gesamt({ ...e, licht: S.withLight })); }
   if (view === 'crop') crop(); status(); dirty = true;
 }
 let msgTimer;
@@ -436,7 +437,7 @@ const rng = (id, label, v, a, b, st, unit = '') => `<label for="${id}" class="rg
 const USES = () => [['bild', t('Bild zum Hinstellen', 'Standing picture'), t('Ein Foto aus einem Stück, leicht nach hinten geneigt. Das Licht stellst du selbst dahinter.', 'One photo in one piece, leaning back slightly. You place a light behind it.'), 'M6 3h28v26H6zM2 31h36v5H2z'],
   ['laterne', t('Laterne', 'Lantern'), t('Vier Fotos aus einem Stück, in einem Rahmen mit Dach und Platz für ein Licht.', 'Four photos in one piece, set in a frame with a roof and room for a light.'), 'M20 1l3 3-1 3c4 4 8 6 13 8H5c5-2 9-4 13-8l-1-3zM7 17h26v15H7zM4 33h32v4H4z'],
   ['zylinder', t('Zylinder', 'Cylinder'), t('Ein bis drei Fotos rundherum, mit Deckel, Fuss und Platz für ein Licht.', 'One to three photos all around, with lid, base and room for a light.'), 'M20 1l3 3-1 2c4 2 7 4 9 7H9c2-3 5-5 9-7l-1-2zM10 15h20v17H10zM7 33h26v4H7z']];
-const LIGHT = () => [['puck', 'Bambu Lab Puck Light', t('Ø 62 mm, kabellos mit 3 AAA-Batterien, Fernbedienung und Farbwechsel', 'Ø 62 mm, cordless with 3 AAA batteries, remote and colour change')], ['tee', t('LED-Teelicht', 'LED tealight'), t('Ø 39 mm, warm und schwach. Schön im Dunkeln, tagsüber kaum sichtbar', 'Ø 39 mm, warm and dim. Lovely in the dark, barely visible by day')], ['own', t('Eigenes Licht', 'Your own light'), t('Durchmesser selbst eingeben', 'Enter the diameter yourself')]];
+const LIGHT = () => [['puck', 'Bambu Lab Puck Light', t('Ø 62 mm, kabellos mit 3 AAA-Batterien, Schalter direkt am Licht', 'Ø 62 mm, cordless with 3 AAA batteries, switch on the light itself')], ['tee', t('LED-Teelicht', 'LED tealight'), t('Ø 39 mm, warm und schwach. Schön im Dunkeln, tagsüber kaum sichtbar', 'Ø 39 mm, warm and dim. Lovely in the dark, barely visible by day')], ['own', t('Eigenes Licht', 'Your own light'), t('Durchmesser selbst eingeben', 'Enter the diameter yourself')]];
 function thumbs() { for (const c of $('thumbs').querySelectorAll('canvas')) { const r = lums[+c.dataset.k]; if (!r || c.key === keys[+c.dataset.k]) continue; c.key = keys[+c.dataset.k]; c.width = r.w; c.height = r.h; c.getContext('2d').drawImage(r.lit, 0, 0); } }
 function panel() {
   const focus = document.activeElement?.id, box = S.use !== 'bild', n = count(S), min = least(S) / 10, demo = Array.from({ length: n }, (_, k) => isDemo(k)).some(x => x);
@@ -454,7 +455,8 @@ function panel() {
     : num('cd', t('Durchmesser', 'Diameter'), S.cd / 10, min, 22) + num('ch', t('Bild Höhe', 'Picture height'), S.ch / 10, 5, 22) + sel('cn', t('Bilder', 'Pictures'), S.cn, [[1, '1'], [2, '2'], [3, '3']]);
   const [w, h] = picSize(S); $('inside').textContent = S.use === 'zylinder' ? t(`Jedes Bild wird ${cm(w)} × ${cm(h)} cm gross.`, `Each picture will be ${cm(w)} × ${cm(h)} cm.`) + (S.cn === 1 ? t(' Ein einzelnes Bild geht ganz herum, dafür eignet sich ein Panorama.', ' A single picture wraps all the way around, so a panorama works best.') : '') : S.use === 'laterne' ? t(`Damit das Licht hineinpasst, sind die Bilder mindestens ${cm(least(S))} cm breit.`, `Pictures are at least ${cm(least(S))} cm wide so the light fits.`) : '';
   $('lights').innerHTML = box ? LIGHT().map(([k, a, b]) => `<button id="l-${k}" data-light="${k}" aria-pressed="${S.light === k}"><b>${a}</b><small>${b}</small></button>`).join('') + (S.light === 'own' ? `<div class="g2">${num('lightD', t('Durchmesser (mm)', 'Diameter (mm)'), S.lightD, 20, 120)}${num('lightH', t('Höhe (mm)', 'Height (mm)'), S.lightH, 5, 150)}</div>` : '') : `<p>${t('Stell eine Lampe oder ein LED-Licht hinter das Bild, 5 bis 10 cm sind ideal. Die Mitte zwischen den Stützen ist frei. Auch ein Fenster geht.', 'Place a lamp or LED light behind the picture, ideally 5 to 10 cm away. The middle between the supports is free. A window works too.')}</p>`;
-  $('shop').innerHTML = `<p><a href="../licht/" target="_blank" rel="noopener">${t('Passendes Licht bestellen', 'Where to buy a light')}</a></p>` + (ORDER ? `<label class="ck"><input type="checkbox" id="withLight"${S.withLight ? ' checked' : ''}><span>${t('Licht bei «Drucken lassen» mitbestellen. Der Preis dafür kommt mit dem Angebot dazu.', 'Order a light with “Have it printed”. Its price is added in the quote.')}</span></label>` : '');
+  const fee = window.skvPreis?.LICHT;
+  $('shop').innerHTML = `<p><a href="../licht/" target="_blank" rel="noopener">${t('Passendes Licht bestellen', 'Where to buy a light')}</a></p>` + (ORDER ? `<label class="ck"><input type="checkbox" id="withLight"${S.withLight ? ' checked' : ''}><span>${t(`Bambu Lab Puck Light mitbestellen (+ CHF ${fee}). Batterien sind nicht dabei, du brauchst drei AAA.`, `Add a Bambu Lab Puck Light (+ CHF ${fee}). Batteries are not included, you need three AAA.`)}</span></label>` : '');
   $('settings').innerHTML = `<div class="g2">${sel('printer', t('Drucker', 'Printer'), S.printer, Object.entries(PRINTERS).map(([k, p]) => [k, k === 'own' ? t('Anderer', 'Other') : p.name]))}${box ? `<label for="color">${t('Farbe Gestell', 'Frame colour')}<input type="color" id="color" value="${S.color}"></label>` : ''}</div>`
     + (S.printer === 'own' ? `<div class="g3 mt">${num('bedW', t('Bett Breite', 'Bed width') + ' (mm)', S.bedW, 80, 1000)}${num('bedD', t('Bett Tiefe', 'Bed depth') + ' (mm)', S.bedD, 80, 1000)}${num('bedH', t('Bauhöhe', 'Build height') + ' (mm)', S.bedH, 80, 1000)}</div><p class="mute">${t('Für andere Drucker enthält die 3MF nur die Form. Druck die Bilder mit 100 % Füllung, 0.12-mm-Schichten und einem Haftrand von 5 mm.', 'For other printers the 3MF holds the shape only. Print the pictures with 100 % infill, 0.12 mm layers and a 5 mm brim.')}</p>` : '')
     + `<div class="mt">${sel('layer', t('Schichthöhe der Bilder', 'Layer height of the pictures'), S.layer, [[.12, t('0.12 mm (fein, empfohlen)', '0.12 mm (fine, recommended)')], [.16, '0.16 mm'], [.2, t('0.2 mm (schneller, gröber)', '0.2 mm (faster, coarser)')]])}</div><p class="mute">${t('Nimm für die Bilder weisses PLA. Sie müssen stehend gedruckt werden, so sind sie in der Datei schon ausgerichtet.', 'Use white PLA for the pictures. They must be printed standing up, which is how the file has them.')}${box ? t(` ${NAMES().base} und Deckel sind auf eigenen Platten, die Farbe dort ist frei.`, ` ${NAMES().base} and lid are on their own plates in any colour you like.`) : ''}</p>`;
@@ -464,12 +466,12 @@ const side = document.querySelector('aside');
 const setPic = o => { const a = Array.from({ length: Math.max(4, S.pics.length) }, (_, k) => S.pics[k] || null); a[cur] = { ...pic(cur), ...o }; S.pics = a; };
 side.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.use && d.use !== S.use) commit(() => { S.use = d.use; }); else if (d.light) commit(() => { S.light = d.light; }); else if (d.pic) { cur = +d.pic; view = 'crop'; panel(); drawView(); } else if (b.id === 'lang') { S.lang = t('en', 'de'); solve(); }
+  if (d.use && d.use !== S.use) commit(() => { S.use = d.use; }); else if (d.light) commit(() => { S.light = d.light; if (d.light !== 'puck') S.withLight = false; }); else if (d.pic) { cur = +d.pic; view = 'crop'; panel(); drawView(); } else if (b.id === 'lang') { S.lang = t('en', 'de'); solve(); }
 });
 side.addEventListener('input', e => { const x = e.target; if (x.type === 'range') { live(() => { x.id === 'zoom' ? setPic({ z: x.value / 100 }) : S[x.id] = +x.value; }); $('o-' + x.id).textContent = x.value + x.dataset.u; } else if (x.type === 'color') live(() => { S.color = x.value; }); });
 side.addEventListener('change', e => {
   const x = e.target, id = x.id; if (id === 'file') return; if (x.type === 'range' || x.type === 'color') return settle();
-  if (id === 'printer') return commit(() => { S.printer = x.value; }); if (id === 'withLight') return commit(() => { S.withLight = x.checked; });
+  if (id === 'printer') return commit(() => { S.printer = x.value; }); if (id === 'withLight') return commit(() => { S.withLight = x.checked; if (x.checked) S.light = 'puck'; });     // mitbestellt wird immer das Puck Light, der Ring muss dazu passen
   const v = x.tagName === 'SELECT' ? +x.value : clamp(x.value !== '' && Number.isFinite(+x.value) ? +x.value : +x.min, +x.min, +x.max);
   commit(() => { S[id] = /^(bw|bh|lw|lh|cd|ch)$/.test(id) ? v * 10 : v; });
 });
@@ -504,8 +506,8 @@ $('order').onclick = () => {
   busy($('order'), async () => {
     try {
       const e = estimate(S, B, mean); await park(await make({ ...S, printer: pr })); const [w, h] = picSize(S), l = LIGHTS[S.light] && S.light === 'puck' ? 'Bambu Lab Puck Light' : S.light === 'tee' ? 'LED-Teelicht' : `eigenes Licht Ø ${S.lightD} mm`;
-      sessionStorage.setItem('skv-generator', JSON.stringify({ name: label(), file: fileName(), idb: true, g: e.g, h: e.h,
-        description: `Aus dem Lichtbild-Generator: ${{ bild: 'ein Bild mit angewachsenen Stützen, 7 Grad geneigt', laterne: 'Laterne, vier Bilder als ein Teil zum Hineinstellen in den Rahmen', zylinder: `Zylinder mit ${S.cn === 1 ? 'einem Bild' : S.cn + ' Bildern'}, Durchmesser ${S.cd / 10} cm` }[S.use]}.\nBildgrösse ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm, Bilder in weissem PLA, Schichthöhe ${S.layer} mm.${S.use === 'bild' ? '' : `\nPlatz für: ${l}.`}\nLicht mitbestellen: ${S.withLight ? 'ja' : 'nein'}. Ca. ${r0(e.g)} g, ${e.h.toFixed(1)} h.` }));
+      sessionStorage.setItem('skv-generator', JSON.stringify({ name: label(), file: fileName(), idb: true, g: e.g, h: e.h, licht: S.withLight,
+        description: `Aus dem Lichtbild-Generator: ${{ bild: 'ein Bild mit angewachsenen Stützen, 7 Grad geneigt', laterne: 'Laterne, vier Bilder als ein Teil zum Hineinstellen in den Rahmen', zylinder: `Zylinder mit ${S.cn === 1 ? 'einem Bild' : S.cn + ' Bildern'}, Durchmesser ${S.cd / 10} cm` }[S.use]}.\nBildgrösse ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm, Bilder in weissem PLA, Schichthöhe ${S.layer} mm.${S.use === 'bild' ? '' : `\nPlatz für: ${l}.`}\nLicht mitbestellen: ${S.withLight ? 'ja, 1 Bambu Lab Puck Light pro Stück, ohne Batterien (3 AAA)' : 'nein'}. Ca. ${r0(e.g)} g, ${e.h.toFixed(1)} h.` }));
       location.href = '../#anfrage';
     } catch { say(t('Das hat nicht geklappt. Lade die 3MF herunter und häng sie auf skuvert.ch an deine Anfrage an.', 'That did not work. Download the 3MF and attach it to your request on skuvert.ch.')); }
   });

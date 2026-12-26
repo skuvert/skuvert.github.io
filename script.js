@@ -707,6 +707,11 @@ rows.push({ k: "Bearbeitung & Verpacken", v: SETUP_FEE });
 const print = base + matAdd + colAdd;
 const disc = qtyDiscount(q);
 total += print + SETUP_FEE;
+if (s.gen && s.gen.licht) { // Licht zum Lichtbild: eins pro Stück, ohne Mengenrabatt
+const light = window.skvPreis.LICHT * q;
+rows.push({ k: `${q} × Bambu Lab Puck Light, ohne Batterien`, v: light });
+total += light;
+}
 if (disc) {
 saved = print * disc;
 discPct = disc * 100;
@@ -1425,7 +1430,7 @@ let g = null;
 try { g = JSON.parse(sessionStorage.getItem("skv-generator")); sessionStorage.removeItem("skv-generator"); } catch { /* gesperrt oder ungültig */ }
 if (!g || !g.name) return;
 const known = window.skvPreis && g.g > 0 && g.h > 0; // sonst wie Übergrösse: Preis auf Anfrage
-Object.assign(s, { service: "print", stepId: "model", gen: known ? { g: +g.g, h: +g.h, art: g.art } : null, sizeIdx: known ? null : SIZES.findIndex((z) => z.custom), name: String(g.name), description: String(g.description || "") });
+Object.assign(s, { service: "print", stepId: "model", gen: known ? { g: +g.g, h: +g.h, art: g.art, licht: !!g.licht } : null, sizeIdx: known ? null : SIZES.findIndex((z) => z.custom), name: String(g.name), description: String(g.description || "") });
 try { addFiles([new File([g.idb ? await parkedFile() : await (await fetch(g.data)).blob()], g.file)]); }
 catch (err) { console.warn("Datei aus dem Generator nicht übernommen", err); alert("Die 3MF-Datei konnte nicht übernommen werden. Bitte lade sie im Generator herunter und füge sie hier an."); }
 render();
