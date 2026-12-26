@@ -137,10 +137,9 @@ function bedOf(S) {
 }
 
 // ---------- Lichtbild: Helligkeit wird zu Materialstärke ----------
-const TMIN = .8, TMAX = 2, MU = 1.29;                                      // weisses PLA: 0.8 bis 2 mm geben rund 5:1 Kontrast (Licht nimmt exponentiell ab)
-const PMIN = Math.exp(-MU * (TMAX - TMIN) / 2.2);                          // so hell wirkt die dickste Stelle noch, 1 = dünnste
+const TMIN = .8, STEPS = [2, 2.5, 3, 3.5, 4], MU = 1.29;                   // weisses PLA, dünnste und dickste Stelle (S.tmax). Licht nimmt exponentiell ab: bis 2 mm rund 5:1 Kontrast, bis 3 mm rund 17:1
 const seen = t => Math.exp(-MU * (t - TMIN) / 2.2);                        // Stärke -> gesehene Helligkeit, gleiches Modell für die Vorschau
-const thick = v => TMIN - 2.2 * Math.log(PMIN + (1 - PMIN) * Math.min(1, Math.max(0, v))) / MU;
+const thick = (v, tmax) => { const p = seen(tmax); return TMIN - 2.2 * Math.log(p + (1 - p) * Math.min(1, Math.max(0, v))) / MU; };
 // Tonwerte spreizen (hellste und dunkelste 1 % kappen), danach Helligkeit und Kontrast des Kunden
 function tone(a, S) {
   const h = new Uint32Array(256); for (const v of a) h[Math.min(255, v * 255 | 0)]++;
@@ -188,28 +187,28 @@ function volume({ v, f }) {
 
 // ---------- Aufbau ----------
 const GAP = .4;                                                            // Spiel zwischen gesteckten Teilen
-const POST = { lip: 3, to: 10.5 }, BOX = { r: 3, rim: 5 };                 // Laterne: Dicke und Breite der Eckpfosten. Einsatz mit den Bildern: Eckradius, Rand neben dem Bild
+const POST = { lip: 3, to: 10.5 }, BOX = 8, corner = t => t + 1;           // Laterne: Dicke und Breite der Eckpfosten. Einsatz mit den Bildern: Rand neben dem Bild bis zur Aussenkante, Eckradius (innen bleibt 1 mm)
 const FLOOR = 5, SKIRT = 6, WALL = 2.4, SEAM = 5, TILT = .85;              // Bodenstärke, Kragen des Deckels, Deckelwand, Steg zwischen Bildern, Dachneigung
 const LIGHTS = { puck: { d: 62.2, h: 27.6 }, tee: { d: 39, h: 21 } };      // Bambu Lab Puck Light B-KC007, LED-Teelicht
 const lightOf = S => LIGHTS[S.light] || { d: S.lightD, h: S.lightH };
 const count = S => S.use === 'laterne' ? 4 : S.use === 'zylinder' ? S.cn : 1;
-const least = S => Math.ceil(S.use === 'laterne' ? lightOf(S).d + 12 : lightOf(S).d + 12.5);       // kleinste Bildbreite bzw. kleinster Durchmesser, damit das Licht hineinpasst
+const least = S => Math.ceil(S.use === 'laterne' ? lightOf(S).d + 12 : lightOf(S).d + 8.5 + 2 * S.tmax);       // kleinste Bildbreite bzw. kleinster Durchmesser, damit das Licht hineinpasst
 const picSize = S => S.use === 'zylinder' ? [Math.PI * S.cd / S.cn - SEAM, S.ch] : S.use === 'laterne' ? [S.lw, S.lh] : [S.bw, S.bh];
 // Flächen mit Bild. wins: Bildfenster auf der (abgewickelten) Fläche, Masse ab links unten
 function surfaces(S) {
-  const [w, h] = picSize(S), win = (x, z, slot) => ({ x, z, w, h, slot });
-  if (S.use === 'zylinder') return [{ W: Math.PI * S.cd, H: h + 15, R: S.cd / 2, D: S.cd, wins: Array.from({ length: S.cn }, (_, i) => win(i * Math.PI * S.cd / S.cn + SEAM / 2, 7, i)) }];
-  if (S.use === 'laterne') { const s = w / 2 + BOX.rim, L = 2 * s + BOX.r * TAU / 4; return [{ W: 4 * L, H: h + 12, s, D: 2 * (s + BOX.r), wins: [0, 1, 2, 3].map(i => win(i * L + (L - w) / 2, 5, i)) }]; }     // vier Wände, an den Ecken verbunden
-  return [{ W: w + 6, H: h + 7, lean: LEAN, wins: [win(3, 4, 0)] }];
+  const t = S.tmax, [w, h] = picSize(S), win = (x, z, slot) => ({ x, z, w, h, slot });
+  if (S.use === 'zylinder') return [{ t, W: Math.PI * S.cd, H: h + 15, R: S.cd / 2, D: S.cd, wins: Array.from({ length: S.cn }, (_, i) => win(i * Math.PI * S.cd / S.cn + SEAM / 2, 7, i)) }];
+  if (S.use === 'laterne') { const r = corner(t), s = w / 2 + BOX - r, L = 2 * s + r * TAU / 4; return [{ t, W: 4 * L, H: h + 12, s, r, D: 2 * (s + r), wins: [0, 1, 2, 3].map(i => win(i * L + (L - w) / 2, 5, i)) }]; }     // vier Wände, an den Ecken verbunden
+  return [{ t, W: w + 6, H: h + 7, lean: LEAN, wins: [win(3, 4, 0)] }];
 }
 // Materialstärke an den Punkten eines Gitters mit nx * ny Feldern. pics[slot] = { w, h, a }: Helligkeit 0..1, Zeile 0 oben
 function relief(sf, pics, nx, ny) {
-  const T = new Float32Array((nx + 1) * (ny + 1)).fill(TMAX);
+  const T = new Float32Array((nx + 1) * (ny + 1)).fill(sf.t);
   for (const n of sf.wins) { const p = pics[n.slot]; if (!p) continue;
     for (let j = 0; j <= ny; j++) { const z = j / ny * sf.H - n.z; if (z <= 0 || z >= n.h) continue; const y = Math.min(p.h - 1, Math.max(0, (1 - z / n.h) * p.h - .5)), y0 = Math.floor(y), y1 = Math.min(p.h - 1, y0 + 1), fy = y - y0;
       for (let i = 0; i <= nx; i++) { const u = i / nx * sf.W - n.x; if (u <= 0 || u >= n.w) continue; const x = Math.min(p.w - 1, Math.max(0, u / n.w * p.w - .5)), x0 = Math.floor(x), x1 = Math.min(p.w - 1, x0 + 1), fx = x - x0;
         const v = (p.a[y0 * p.w + x0] * (1 - fx) + p.a[y0 * p.w + x1] * fx) * (1 - fy) + (p.a[y1 * p.w + x0] * (1 - fx) + p.a[y1 * p.w + x1] * fx) * fy;
-        T[j * (nx + 1) + i] = Math.max(thick(v), TMAX - Math.min(u, n.w - u, z, n.h - z)); } } }     // Rand mit 45 Grad, damit oben nichts in der Luft hängt
+        T[j * (nx + 1) + i] = Math.max(thick(v, sf.t), sf.t - Math.min(u, n.w - u, z, n.h - z)); } } }     // Rand mit 45 Grad, damit oben nichts in der Luft hängt
   return T;
 }
 // Gitterweite: 0.4 mm, bei grossen Flächen gröber, damit die Datei handlich bleibt
@@ -218,7 +217,7 @@ const cells = (sf, p) => [Math.ceil(sf.W / p), Math.ceil(sf.H / p)];
 // Aussenlinie einer umlaufenden Fläche bei u = 0..1: Punkt und Normale. Kreis, oder Quadrat mit runden Ecken (beginnt in der Ecke vorne links)
 function loop(sf, u) {
   if (sf.R) { const a = TAU * u, c = Math.cos(a), s = Math.sin(a); return [sf.R * c, sf.R * s, c, s]; }
-  const { r } = BOX, s = sf.s, q = TAU / 8, k = Math.floor(u * 4) % 4, d = (u * 4 - Math.floor(u * 4)) * sf.W / 4, e = d - r * q, a = e < 0 ? e / r : e > 2 * s ? (e - 2 * s) / r : 0;
+  const { r, s } = sf, q = TAU / 8, k = Math.floor(u * 4) % 4, d = (u * 4 - Math.floor(u * 4)) * sf.W / 4, e = d - r * q, a = e < 0 ? e / r : e > 2 * s ? (e - 2 * s) / r : 0;
   const n = Math.sin(a), m = -Math.cos(a), x = Math.min(2 * s, Math.max(0, e)) - s + r * n, y = -s + r * m, c = [1, 0, -1, 0][k], t = [0, 1, 0, -1][k]; return [x * c - y * t, x * t + y * c, n * c - m * t, n * t + m * c];
 }
 function sheet(sf, T, nx, ny) {  // Bild als Körper: aussen glatt, innen Relief. Flach oder umlaufend
@@ -253,7 +252,7 @@ function lid(k, sec) {           // hohles Dach auf dem Kragen, überall höchst
 const LEAN = Math.tan(7 * Math.PI / 180), RIB = 2.4;
 const depth = sf => Math.max(30, sf.H * .3);
 function ribs(sf) {
-  const m = new Mesh(), z = sf.H * .8, D = depth(sf), p = [[.3, 0], [D, 0], [D, 3], [z * LEAN + TMAX + 2, z], [z * LEAN + .3, z]];
+  const m = new Mesh(), z = sf.H * .8, D = depth(sf), p = [[.3, 0], [D, 0], [D, 3], [z * LEAN + sf.t + 2, z], [z * LEAN + .3, z]];
   for (const x of [0, sf.W - RIB]) m.prism(p, x, x + RIB, (y, z, x) => [x, y, z]); return m.done();
 }
 function lanternFrame(S, A, H) {  // Sockel mit vier Eckpfosten als Rahmen. Der Einsatz mit den vier Bildern wird von oben hineingestellt
@@ -265,7 +264,7 @@ function lanternFrame(S, A, H) {  // Sockel mit vier Eckpfosten als Rahmen. Der 
   return m.done();
 }
 function foot(S) {               // Fuss für den Zylinder: das Rohr steht darauf, ein Ring innen hält es in der Mitte
-  const R = S.cd / 2, m = new Mesh(), r = R - TMAX - GAP; m.turn(disc(R + 4, FLOOR, circle)); seat(m, S);
+  const R = S.cd / 2, m = new Mesh(), r = R - S.tmax - GAP; m.turn(disc(R + 4, FLOOR, circle)); seat(m, S);
   m.tube([[circle(r), FLOOR - .5], [circle(r), FLOOR + 4], [circle(r - .8), FLOOR + 5], [circle(r - 2), FLOOR + 5], [circle(r - 2), FLOOR - .5]]); return m.done();
 }
 const DENS = 1.24;
@@ -352,7 +351,7 @@ function to3mf(pls, S, nameOf, title) {
     ...(bbl ? [['Metadata/model_settings.config', X + `<config>${cfgO.join('')}${cfgP.join('')}</config>`], ['Metadata/project_settings.config', JSON.stringify(proj)]] : []),
   ]);
 }
-const DEFAULTS = { use: 'laterne', bw: 100, bh: 130, lw: 80, lh: 110, cd: 90, ch: 110, cn: 3, pics: [], bright: 0, contrast: 0, layer: .12, light: 'puck', lightD: 60, lightH: 25, withLight: '', printer: 'a1', bedW: 220, bedD: 220, bedH: 250, color: '#6b4428' };
+const DEFAULTS = { use: 'laterne', bw: 100, bh: 130, lw: 80, lh: 110, cd: 90, ch: 110, cn: 3, pics: [], bright: 0, contrast: 0, tmax: 3, layer: .12, light: 'puck', lightD: 60, lightH: 25, withLight: '', printer: 'a1', bedW: 220, bedD: 220, bedH: 250, color: '#6b4428' };
 </script>
 <script>
 {
@@ -361,7 +360,7 @@ const ORDER = new URLSearchParams(location.search).has('anfrage');   // von skuv
 let S = { ...DEFAULTS, lang: (navigator.language || 'de').startsWith('de') ? 'de' : 'en' }, B = null, view = '3d', hist = [], dirty = true, before = null, lamp = 1, cur = 0, mean = [];
 const t = (de, en) => S.lang === 'de' ? de : en, r0 = x => Math.round(x), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const cm = v => (Math.round(v) / 10).toLocaleString(S.lang === 'de' ? 'de-CH' : 'en');
-try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && ['bild', 'laterne', 'zylinder'].includes(o.use) && ['bw', 'bh', 'lw', 'lh', 'cd', 'ch'].every(k => Number.isFinite(o[k]))) S = { ...S, ...o, pics: [] }; if (S.color === '#3b3f46') S.color = '#6b4428'; } catch { }   // Fotos selbst werden nie gespeichert
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && ['bild', 'laterne', 'zylinder'].includes(o.use) && ['bw', 'bh', 'lw', 'lh', 'cd', 'ch'].every(k => Number.isFinite(o[k]))) S = { ...S, ...o, pics: [] }; if (!STEPS.includes(S.tmax)) S.tmax = 3; if (S.color === '#3b3f46') S.color = '#6b4428'; } catch { }   // Fotos selbst werden nie gespeichert
 
 // ---------- Fotos ----------
 const photos = new Map(), canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, r0(w)), height: Math.max(1, r0(h)) });
@@ -392,8 +391,8 @@ const warm = p => [255 * p ** .82, 255 * p ** 1.12, 255 * p ** 1.55];           
 const lums = [], keys = [];
 function look() {                // Vorschaubilder nachführen, nur wo sich etwas geändert hat
   const [w, h] = picSize(S), q = Math.max(.45, Math.sqrt(w * h / 7e4)), changed = [];
-  for (let k = 0; k < count(S); k++) { const key = JSON.stringify([pic(k), r0(w), r0(h), S.bright, S.contrast]); if (keys[k] === key) continue; keys[k] = key;
-    const r = lums[k] = raster(k, w / q, h / q), im = new ImageData(r.w, r.h); r.a.forEach((v, i) => { const c = warm(seen(thick(v))); im.data.set([c[0], c[1], c[2], 255], i * 4); }); r.lit = canvas(r.w, r.h); r.lit.getContext('2d').putImageData(im, 0, 0); changed.push(k); }
+  for (let k = 0; k < count(S); k++) { const key = JSON.stringify([pic(k), r0(w), r0(h), S.bright, S.contrast, S.tmax]); if (keys[k] === key) continue; keys[k] = key;
+    const r = lums[k] = raster(k, w / q, h / q), im = new ImageData(r.w, r.h); r.a.forEach((v, i) => { const c = warm(seen(thick(v, S.tmax))); im.data.set([c[0], c[1], c[2], 255], i * 4); }); r.lit = canvas(r.w, r.h); r.lit.getContext('2d').putImageData(im, 0, 0); changed.push(k); }
   return changed;
 }
 async function load(files) {
@@ -452,7 +451,7 @@ function panel() {
   $('lang').textContent = t('EN', 'DE'); $('lang').ariaLabel = t('Switch to English', 'Auf Deutsch wechseln'); $('undo').disabled = !hist.length;
   $('uses').innerHTML = USES().map(([k, a, b, d]) => `<button id="u-${k}" data-use="${k}" aria-pressed="${S.use === k}"><svg viewBox="0 0 40 38" aria-hidden="true"><path d="${d}"/></svg><span><b>${a}</b><small>${b}</small></span></button>`).join('');
   $('thumbs').innerHTML = Array.from({ length: n }, (_, k) => `<button id="k-${k}" data-pic="${k}" aria-pressed="${cur === k}"><canvas data-k="${k}"></canvas>${t('Bild', 'Picture')} ${k + 1}</button>`).join(''); thumbs();
-  $('picset').innerHTML = rng('zoom', t('Zoom', 'Zoom') + (n > 1 ? ` ${t('Bild', 'picture')} ${cur + 1}` : ''), r0(pic(cur).z * 100), 100, 500, 5, ' %') + rng('bright', t('Helligkeit', 'Brightness'), S.bright, -60, 60, 5) + rng('contrast', t('Kontrast', 'Contrast'), S.contrast, -60, 100, 5);
+  $('picset').innerHTML = rng('zoom', t('Zoom', 'Zoom') + (n > 1 ? ` ${t('Bild', 'picture')} ${cur + 1}` : ''), r0(pic(cur).z * 100), 100, 500, 5, ' %') + rng('bright', t('Helligkeit', 'Brightness'), S.bright, -60, 60, 5) + rng('contrast', t('Kontrast', 'Contrast'), S.contrast, -60, 100, 5) + `<div class="mt">${sel('tmax', t('Stärke der Bilder an der dunkelsten Stelle', 'Picture thickness at the darkest spot'), S.tmax, STEPS.map(x => [x, `${t(String(x).replace('.', ','), x)} mm${x === 3 ? t(' (empfohlen)', ' (recommended)') : ''}`]))}</div><p class="mute">${t('Je stärker dein Licht, desto dicker darf das Bild sein. Dicker gibt mehr Kontrast, braucht aber mehr Licht.', 'The stronger your light, the thicker the picture can be. Thicker means more contrast but needs more light.')}</p>`;
   $('dims').innerHTML = S.use === 'bild' ? num('bw', t('Bild Breite', 'Picture width'), S.bw / 10, 4, 24) + num('bh', t('Bild Höhe', 'Picture height'), S.bh / 10, 4, 24) : S.use === 'laterne' ? num('lw', t('Bild Breite', 'Picture width'), S.lw / 10, min, 18) + num('lh', t('Bild Höhe', 'Picture height'), S.lh / 10, 5, 22)
     : num('cd', t('Durchmesser', 'Diameter'), S.cd / 10, min, 22) + num('ch', t('Bild Höhe', 'Picture height'), S.ch / 10, 5, 22) + sel('cn', t('Bilder', 'Pictures'), S.cn, [[1, '1'], [2, '2'], [3, '3']]);
   const [w, h] = picSize(S); $('inside').textContent = S.use === 'zylinder' ? t(`Jedes Bild wird ${cm(w)} × ${cm(h)} cm gross.`, `Each picture will be ${cm(w)} × ${cm(h)} cm.`) + (S.cn === 1 ? t(' Ein einzelnes Bild geht ganz herum, dafür eignet sich ein Panorama.', ' A single picture wraps all the way around, so a panorama works best.') : '') : S.use === 'laterne' ? t(`Damit das Licht hineinpasst, sind die Bilder mindestens ${cm(least(S))} cm breit.`, `Pictures are at least ${cm(least(S))} cm wide so the light fits.`) : '';
@@ -509,7 +508,7 @@ $('order').onclick = () => {
     try {
       const e = estimate(S, B, mean); await park(await make({ ...S, printer: pr })); const [w, h] = picSize(S), l = LIGHTS[S.light] && S.light === 'puck' ? 'Bambu Lab Puck Light' : S.light === 'tee' ? 'LED-Teelicht' : `eigenes Licht Ø ${S.lightD} mm`;
       sessionStorage.setItem('skv-generator', JSON.stringify({ name: label(), file: fileName(), idb: true, g: e.g, h: e.h, licht: S.withLight,
-        description: `Aus dem Lichtbild-Generator: ${{ bild: 'ein Bild mit angewachsenen Stützen, 7 Grad geneigt', laterne: 'Laterne, vier Bilder als ein Teil zum Hineinstellen in den Rahmen', zylinder: `Zylinder mit ${S.cn === 1 ? 'einem Bild' : S.cn + ' Bildern'}, Durchmesser ${S.cd / 10} cm` }[S.use]}.\nBildgrösse ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm, Bilder in weissem PLA, Schichthöhe ${S.layer} mm.${S.use === 'bild' ? '' : `\nPlatz für: ${l}.`}\nLicht mitbestellen: ${S.withLight ? `ja, 1 Bambu Lab Puck Light pro Stück, ${S.withLight} Fernbedienung, ohne Batterien (3 AAA)` : 'nein'}. Ca. ${r0(e.g)} g, ${e.h.toFixed(1)} h.` }));
+        description: `Aus dem Lichtbild-Generator: ${{ bild: 'ein Bild mit angewachsenen Stützen, 7 Grad geneigt', laterne: 'Laterne, vier Bilder als ein Teil zum Hineinstellen in den Rahmen', zylinder: `Zylinder mit ${S.cn === 1 ? 'einem Bild' : S.cn + ' Bildern'}, Durchmesser ${S.cd / 10} cm` }[S.use]}.\nBildgrösse ${(w / 10).toFixed(1)} × ${(h / 10).toFixed(1)} cm, Bilder in weissem PLA, ${TMIN} bis ${S.tmax} mm stark, Schichthöhe ${S.layer} mm.${S.use === 'bild' ? '' : `\nPlatz für: ${l}.`}\nLicht mitbestellen: ${S.withLight ? `ja, 1 Bambu Lab Puck Light pro Stück, ${S.withLight} Fernbedienung, ohne Batterien (3 AAA)` : 'nein'}. Ca. ${r0(e.g)} g, ${e.h.toFixed(1)} h.` }));
       location.href = '../#anfrage';
     } catch { say(t('Das hat nicht geklappt. Lade die 3MF herunter und häng sie auf skuvert.ch an deine Anfrage an.', 'That did not work. Download the 3MF and attach it to your request on skuvert.ch.')); }
   });
@@ -605,10 +604,10 @@ function vbo(a, k, n) {
 }
 function shell(sf) {             // Bildfläche der Vorschau: Platte oder umlaufende Wand mit Textur
   // r: Abstand von der Aussenseite nach innen. Beim Zylinder zeigt Bild 1 nach vorne
-  const a = [], turn = sf.R ? .75 - (sf.wins[0].x + sf.wins[0].w / 2) / sf.W : 0, arc = BOX.r * TAU / 8 / sf.W, put = (u, z, r) => { if (sf.D) { const [x, y, c, s] = loop(sf, (u + turn) % 1); return [x - c * r, y - s * r, z * sf.H + FLOOR, c, s, 0, u, z]; }
+  const a = [], turn = sf.R ? .75 - (sf.wins[0].x + sf.wins[0].w / 2) / sf.W : 0, arc = (sf.r || 0) * TAU / 8 / sf.W, put = (u, z, r) => { if (sf.D) { const [x, y, c, s] = loop(sf, (u + turn) % 1); return [x - c * r, y - s * r, z * sf.H + FLOOR, c, s, 0, u, z]; }
     return [(u - .5) * sf.W, r + z * sf.H * LEAN - B.size[1] / 2, z * sf.H, 0, -1, 0, u, z]; };
   const us = sf.R ? Array.from({ length: 121 }, (_, k) => k / 120) : sf.D ? [0, 1, 2, 3].flatMap(k => [0, arc / 2, arc, .25 - arc, .25 - arc / 2].map(x => k / 4 + x)).concat(1) : [0, 1];
-  const out = 0, inn = TMAX, flip = q => { q[3] *= -1; q[4] *= -1; return q; }, up = q => { q[3] = q[4] = 0; q[5] = 1; return q; };
+  const out = 0, inn = sf.t, flip = q => { q[3] *= -1; q[4] *= -1; return q; }, up = q => { q[3] = q[4] = 0; q[5] = 1; return q; };
   for (let k = 1; k < us.length; k++) { const u = us[k - 1], w = us[k]; a.push(put(u, 0, out), put(w, 0, out), put(w, 1, out), put(u, 0, out), put(w, 1, out), put(u, 1, out)); a.push(...[put(w, 0, inn), put(u, 0, inn), put(u, 1, inn), put(w, 0, inn), put(u, 1, inn), put(w, 1, inn)].map(flip)); a.push(...[put(u, 1, out), put(w, 1, out), put(w, 1, inn), put(u, 1, out), put(w, 1, inn), put(u, 1, inn)].map(up)); }
   if (!sf.D) for (const [u, p, q] of [[0, inn, out], [1, out, inn]]) a.push(put(u, 0, p), put(u, 0, q), put(u, 1, q), put(u, 0, p), put(u, 1, q), put(u, 1, p));
   return vbo(new Float32Array(a.flat()), 8, a.length);
