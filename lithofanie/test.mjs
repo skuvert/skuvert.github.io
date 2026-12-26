@@ -1,5 +1,5 @@
 // Prüft den Kern der Seite: node test.mjs  (schreibt mit "node test.mjs datei.3mf '{"use":"zylinder"}'" zusätzlich ein Beispiel)
-import fs from 'node:fs'; import assert from 'node:assert/strict';
+import fs from 'node:fs'; import assert from 'node:assert/strict'; import { inflateRawSync } from 'node:zlib';
 const src = process.env.CORE ? fs.readFileSync(process.env.CORE, 'utf8') : fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8').match(/<script id="core">([\s\S]*?)<\/script>/)[1];
 const C = new Function(src + ';return {DEFAULTS,TMIN,TMAX,POST,BOX,loop,FLOOR,SKIRT,build,surfaces,relief,sheet,cells,pitch,plates,to3mf,volume,thick,seen,tone,least,picSize,count,estimate,room,lightOf}')();
 
@@ -48,5 +48,15 @@ for (let i = 0; i < +(process.env.N || 45); i++) {
 }
 // Rand des Reliefs oben: nie mehr als 45 Grad
 { const S = { ...C.DEFAULTS, use: 'bild' }, sf = C.surfaces(S)[0], T = C.relief(sf, [{ w: 2, h: 2, a: new Float32Array(4).fill(1) }], 50, 500); for (let j = 1; j <= 500; j++) assert.ok(Math.abs(T[j * 51 + 25] - T[(j - 1) * 51 + 25]) <= sf.H / 500 + 1e-3, 'Rand zu steil'); }
+// 3MF: jede Filamentliste hat genau einen Eintrag je Farbe, sonst lädt Bambu Studio nur die Form und das zweite Filament wiegt 0 g
+const inside = (b, name) => { for (let o = 0; b.readUInt32LE(o) === 0x04034b50;) { const z = b.readUInt32LE(o + 18), n = b.readUInt16LE(o + 26), d = o + 30 + n + b.readUInt16LE(o + 28); if (b.toString('utf8', o + 30, o + 30 + n) === name) return inflateRawSync(b.subarray(d, d + z)).toString(); o = d + z; } };
+const colours = async (S, B, plates) => {
+  const b = Buffer.from(await (await C.to3mf(plates, S, k => 'x', 'x')).arrayBuffer()), p = JSON.parse(inside(b, 'Metadata/project_settings.config')), N = p.filament_colour.length, noz = p.nozzle_diameter.length, what = p.printer_model + ' ' + S.use;
+  for (const k of Object.keys(p).filter(k => /^filament_/.test(k))) assert.equal(p[k].length, N, what + ': ' + k);
+  assert.deepEqual(p.filament_self_index, Array.from({ length: N }, (_, i) => String(i + 1)), what); assert.ok(p.filament_density.every(x => +x > 1), what); assert.equal(p.different_settings_to_system.length, N + 2, what);
+  assert.equal(p.flush_volumes_matrix.length, N * N * noz, what); assert.equal(p.flush_volumes_vector.length, 2 * N * noz, what);
+  assert.equal(Math.max(...[...inside(b, 'Metadata/model_settings.config').matchAll(/key="extruder" value="(\d)"/g)].map(m => +m[1])), N, what + ': Farbe ohne Teil'); return N;
+};
+for (const printer of ['a1', 'mini', 'a2l', 'p1s', 'p2s', 'x1', 'x2d', 'h2s', 'h2d', 'h2c']) for (const use of ['bild', 'laterne', 'zylinder']) { const S = { ...C.DEFAULTS, use, printer }, B = C.build(S); assert.equal(await colours(S, B, C.plates(S, B, sheets(S, [], 8))), use === 'bild' ? 1 : 2); }
 if (process.argv[2]) { const S = { ...C.DEFAULTS, ...(JSON.parse(process.argv[3] || '{}')) }, B = C.build(S), pics = [0, 1, 2, 3].map(noise); const b = Buffer.from(await (await C.to3mf(C.plates(S, B, sheets(S, pics, C.pitch(S))), S, p => p.id + (p.nr || ''), 'Lichtbild')).arrayBuffer()); fs.writeFileSync(process.argv[2], b); console.log((b.length / 1048576).toFixed(1) + ' MB', C.estimate(S, B, B.sf.map(() => 1.9)), C.room(S, B), B.size, B.H); }
 console.log(`ok: ${n} Teile dicht und stützfrei, Bilder ${C.TMIN} bis ${C.TMAX} mm`);

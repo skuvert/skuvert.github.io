@@ -1,5 +1,5 @@
 // Prüft den Kern der Seite: node test.mjs  (schreibt mit "node test.mjs datei.3mf '{"use":"web","web":"skuvert.ch"}'" zusätzlich ein Beispiel)
-import fs from 'node:fs'; import assert from 'node:assert/strict';
+import fs from 'node:fs'; import assert from 'node:assert/strict'; import { inflateRawSync } from 'node:zlib';
 const src = process.env.CORE ? fs.readFileSync(process.env.CORE, 'utf8') : fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8').match(/<script id="core">([\s\S]*?)<\/script>/)[1];
 const C = new Function(src + ';return {DEFAULTS,SLOT,TILT,MOD,QUIET,UP,THICK,GAP,ICONS,FONT,SANS,MONO,qr,content,phone,link,build,least,volume,plates,to3mf,estimate,room,inset}')();
 
@@ -33,5 +33,15 @@ for (let i = 0; i < +(process.env.N || 80); i++) {
   for (const [hx, hy] of L.holes) assert.ok(hy + 4.4 < L.H && hy - 4.4 > 0 && (hy - 4.4 > c.y || hy + 4.4 < c.y - q), 'Loch ' + what);
   if (B.st) { const h = L.H / 2, a = Math.atan((B.st.rear - B.st.mass) / h) * 57.3, b = Math.atan((B.st.mass + B.st.front) / h) * 57.3; assert.ok(a > 9 && b > 9, `kippt ${a} ${b}`); }
 }
+// 3MF: jede Filamentliste hat genau einen Eintrag je Farbe, sonst lädt Bambu Studio nur die Form und das zweite Filament wiegt 0 g
+const inside = (b, name) => { for (let o = 0; b.readUInt32LE(o) === 0x04034b50;) { const z = b.readUInt32LE(o + 18), n = b.readUInt16LE(o + 26), d = o + 30 + n + b.readUInt16LE(o + 28); if (b.toString('utf8', o + 30, o + 30 + n) === name) return inflateRawSync(b.subarray(d, d + z)).toString(); o = d + z; } };
+const colours = async (S, B, plates) => {
+  const b = Buffer.from(await (await C.to3mf(plates, S, k => 'x', 'x')).arrayBuffer()), p = JSON.parse(inside(b, 'Metadata/project_settings.config')), N = p.filament_colour.length, noz = p.nozzle_diameter.length, what = p.printer_model + ' ' + S.use;
+  for (const k of Object.keys(p).filter(k => /^filament_/.test(k))) assert.equal(p[k].length, N, what + ': ' + k);
+  assert.deepEqual(p.filament_self_index, Array.from({ length: N }, (_, i) => String(i + 1)), what); assert.ok(p.filament_density.every(x => +x > 1), what); assert.equal(p.different_settings_to_system.length, N + 2, what);
+  assert.equal(p.flush_volumes_matrix.length, N * N * noz, what); assert.equal(p.flush_volumes_vector.length, 2 * N * noz, what);
+  assert.equal(Math.max(...[...inside(b, 'Metadata/model_settings.config').matchAll(/key="extruder" value="(\d)"/g)].map(m => +m[1])), N, what + ': Farbe ohne Teil'); return N;
+};
+for (const printer of ['a1', 'mini', 'a2l', 'p1s', 'p2s', 'x1', 'x2d', 'h2s', 'h2d', 'h2c']) { const S = { ...D, ssid: 'a', printer }, B = C.build(S); await colours(S, B, C.plates(S, B)); }
 if (process.argv[2]) { const S = { ...D, ssid: 'Gäste Muster', pw: 'willkommen24', head: 'Gäste-WLAN', icon: 'wifi', ...(JSON.parse(process.argv[3] || '{}')) }, B = C.build(S), b = Buffer.from(await (await C.to3mf(C.plates(S, B), S, k => k, 'QR-Schild')).arrayBuffer()); fs.writeFileSync(process.argv[2], b); console.log((b.length / 1024).toFixed(0) + ' KB', C.estimate(S, B), C.room(S, B), B.size, 'v' + B.Q.v + B.Q.l, B.L.code.mod.toFixed(2)); }
 console.log(`ok: ${n} Netze dicht, ruhiger Rand frei, Felder ab ${C.MOD} mm, Fuss steht`);

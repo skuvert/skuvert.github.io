@@ -320,6 +320,8 @@ async function zip(files) {
   return new Blob([...out, ...dir, e], { type: 'model/3mf' });
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+// Angaben je Filament. Alle Listen brauchen genau n Einträge, sonst verwirft Bambu Studio das ganze Profil: Filament 2 hat dann 0 g/cm³ und wiegt nichts
+const filaments = (n, f, colours) => { const all = v => Array(n).fill(v); return { filament_settings_id: all(f), filament_ids: all('GFA00'), filament_colour: colours, filament_type: all('PLA'), filament_vendor: all('Bambu Lab'), filament_density: all('1.26'), filament_diameter: all('1.75'), filament_self_index: colours.map((_, i) => String(i + 1)), filament_extruder_variant: all('Direct Drive Standard') }; };
 // Bambu Studio / Orca legen Platten in einem Raster mit 20 % Abstand ab
 function to3mf(pls, S, nameOf, title) {
   const bed = bedOf(S), cols = Math.ceil(Math.sqrt(pls.length)), obj = [], item = [], cfgO = [], cfgP = [], asm = []; let id = 0;
@@ -338,10 +340,10 @@ function to3mf(pls, S, nameOf, title) {
     cfgP.push(`<plate><metadata key="plater_id" value="${pi + 1}"/><metadata key="plater_name" value="${esc(pl.name || '')}"/><metadata key="locked" value="false"/>${inst.join('')}</plate>`);
   });
   // Mit Profilnamen laedt Bambu Studio die offiziellen Werte des Druckers. Ohne diese Angaben gaebe es leere Standardwerte, darum bei fremden Druckern nur Geometrie.
-  const pr = PRINTERS[S.printer], bbl = !!pr?.q, zeros = v => Array(pr.n).fill(v);
+  const pr = PRINTERS[S.printer], bbl = !!pr?.q, zeros = v => Array(pr.n).fill(v), N = pls.some(p => p.items.some(q => q.p.id !== 'pic')) ? 2 : 1;     // Weiss für die Bilder, zweites Filament nur für Gestell und Deckel
   const proj = bbl && { name: 'project_settings', from: 'project', version: '02.00.00.00', printer_settings_id: `Bambu Lab ${pr.name} 0.4 nozzle`, printer_model: 'Bambu Lab ' + pr.name, printer_variant: '0.4', nozzle_diameter: zeros('0.4'),
-    print_settings_id: pr.q, filament_settings_id: [pr.f, pr.f], filament_colour: ['#ffffff', S.color], printable_area: [[0, 0], [pr.W, 0], [pr.W, pr.D], [0, pr.D]].map(q => q.join('x')), printable_height: String(pr.H), flush_volumes_matrix: Array(4 * pr.n).fill('0'), flush_volumes_vector: Array(4 * pr.n).fill('140'), ...dualCfg(S.printer), ...(pr.n > 1 ? { filament_extruder_variant: ['Direct Drive Standard', 'Direct Drive Standard'] } : {}),
-    ...process(S), different_settings_to_system: [Object.keys(process(S)).sort().join(';'), '', '', ''] };
+    print_settings_id: pr.q, printable_area: [[0, 0], [pr.W, 0], [pr.W, pr.D], [0, pr.D]].map(q => q.join('x')), printable_height: String(pr.H), flush_volumes_matrix: Array(N * N * pr.n).fill('0'), flush_volumes_vector: Array(2 * N * pr.n).fill('140'), ...dualCfg(S.printer), ...filaments(N, pr.f, ['#ffffff', S.color].slice(0, N)),
+    ...process(S), different_settings_to_system: [Object.keys(process(S)).sort().join(';'), ...Array(N + 1).fill('')] };
   const X = '<?xml version="1.0" encoding="UTF-8"?>\n';
   return zip([
     ['[Content_Types].xml', X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="text/xml"/></Types>'],
@@ -350,7 +352,7 @@ function to3mf(pls, S, nameOf, title) {
     ...(bbl ? [['Metadata/model_settings.config', X + `<config>${cfgO.join('')}${cfgP.join('')}</config>`], ['Metadata/project_settings.config', JSON.stringify(proj)]] : []),
   ]);
 }
-const DEFAULTS = { use: 'laterne', bw: 100, bh: 130, lw: 80, lh: 110, cd: 90, ch: 110, cn: 3, pics: [], bright: 0, contrast: 0, layer: .12, light: 'puck', lightD: 60, lightH: 25, withLight: '', printer: 'a1', bedW: 220, bedD: 220, bedH: 250, color: '#3b3f46' };
+const DEFAULTS = { use: 'laterne', bw: 100, bh: 130, lw: 80, lh: 110, cd: 90, ch: 110, cn: 3, pics: [], bright: 0, contrast: 0, layer: .12, light: 'puck', lightD: 60, lightH: 25, withLight: '', printer: 'a1', bedW: 220, bedD: 220, bedH: 250, color: '#6b4428' };
 </script>
 <script>
 {
@@ -359,7 +361,7 @@ const ORDER = new URLSearchParams(location.search).has('anfrage');   // von skuv
 let S = { ...DEFAULTS, lang: (navigator.language || 'de').startsWith('de') ? 'de' : 'en' }, B = null, view = '3d', hist = [], dirty = true, before = null, lamp = 1, cur = 0, mean = [];
 const t = (de, en) => S.lang === 'de' ? de : en, r0 = x => Math.round(x), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const cm = v => (Math.round(v) / 10).toLocaleString(S.lang === 'de' ? 'de-CH' : 'en');
-try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && ['bild', 'laterne', 'zylinder'].includes(o.use) && ['bw', 'bh', 'lw', 'lh', 'cd', 'ch'].every(k => Number.isFinite(o[k]))) S = { ...S, ...o, pics: [] }; } catch { }   // Fotos selbst werden nie gespeichert
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && ['bild', 'laterne', 'zylinder'].includes(o.use) && ['bw', 'bh', 'lw', 'lh', 'cd', 'ch'].every(k => Number.isFinite(o[k]))) S = { ...S, ...o, pics: [] }; if (S.color === '#3b3f46') S.color = '#6b4428'; } catch { }   // Fotos selbst werden nie gespeichert
 
 // ---------- Fotos ----------
 const photos = new Map(), canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, r0(w)), height: Math.max(1, r0(h)) });

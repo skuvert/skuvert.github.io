@@ -345,6 +345,8 @@ async function zip(files) {
   return new Blob([...out, ...dir, e], { type: 'model/3mf' });
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+// Angaben je Filament. Alle Listen brauchen genau n Einträge, sonst verwirft Bambu Studio das ganze Profil: Filament 2 hat dann 0 g/cm³ und wiegt nichts
+const filaments = (n, f, colours) => { const all = v => Array(n).fill(v); return { filament_settings_id: all(f), filament_ids: all('GFA00'), filament_colour: colours, filament_type: all('PLA'), filament_vendor: all('Bambu Lab'), filament_density: all('1.26'), filament_diameter: all('1.75'), filament_self_index: colours.map((_, i) => String(i + 1)), filament_extruder_variant: all('Direct Drive Standard') }; };
 // Bambu Studio / Orca legen Platten in einem Raster mit 20 % Abstand ab
 function to3mf(pls, S, nameOf, title) {
   const bed = bedOf(S), cols = Math.ceil(Math.sqrt(pls.length)), obj = [], item = [], cfgO = [], cfgP = []; let id = 0;
@@ -367,7 +369,7 @@ function to3mf(pls, S, nameOf, title) {
   // Mit Profilnamen laedt Bambu Studio die offiziellen Werte des Druckers. Ohne diese Angaben gaebe es leere Standardwerte, darum bei fremden Druckern nur Geometrie.
   const N = hand ? 1 : 2, zeros = v => Array(pr.n).fill(v), fl = hand ? ['0'] : ['0', '220', '600', '0'], pc = process(S);
   const proj = bbl && { name: 'project_settings', from: 'project', version: '02.00.00.00', printer_settings_id: `Bambu Lab ${pr.name} 0.4 nozzle`, printer_model: 'Bambu Lab ' + pr.name, printer_variant: '0.4', nozzle_diameter: zeros('0.4'),
-    print_settings_id: pr.q, filament_settings_id: Array(N).fill(pr.f), filament_colour: [S.c1, S.c2].slice(0, N), printable_area: [[0, 0], [pr.W, 0], [pr.W, pr.D], [0, pr.D]].map(q => q.join('x')), printable_height: String(pr.H), flush_volumes_matrix: zeros(0).flatMap(() => fl), flush_volumes_vector: Array(2 * N * pr.n).fill('140'), ...dualCfg(S.printer), ...(pr.n > 1 ? { filament_extruder_variant: Array(N).fill('Direct Drive Standard') } : {}),
+    print_settings_id: pr.q, printable_area: [[0, 0], [pr.W, 0], [pr.W, pr.D], [0, pr.D]].map(q => q.join('x')), printable_height: String(pr.H), flush_volumes_matrix: zeros(0).flatMap(() => fl), flush_volumes_vector: Array(2 * N * pr.n).fill('140'), ...dualCfg(S.printer), ...filaments(N, pr.f, [S.c1, S.c2].slice(0, N)),
     ...pc, different_settings_to_system: [Object.keys(pc).sort().join(';'), ...Array(N + 1).fill('')] };
   const X = '<?xml version="1.0" encoding="UTF-8"?>\n', at = THICK + .2;
   return zip([
