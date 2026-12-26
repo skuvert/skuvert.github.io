@@ -51,7 +51,7 @@ for (const [name, ok] of [
   ["Pauschale gleich", P.PAUSCHALE === fee], ["Formular rechnet wie der Generator", form === P.gesamt(s.gen)],
   [`Schubladen-Set: ${span(455, 19)}`, span(455, 19) === "45–65"], [`Vase für Wasser 18 cm: ${span(160, 6.4)}`, span(160, 6.4) === "18–26"],
   ["Blumentopf rund 5 Franken teurer", Math.abs(P.gesamt({ g: 176, h: 5, art: "topf" }) - P.gesamt({ g: 164, h: 6.5 }) - 5) <= 0.5],
-  ["Licht: 5 Franken pro Stück, im Formular gleich", P.gesamt({ ...s.gen, licht: true }) - P.gesamt(s.gen) === 5 && Math.abs(((s.gen.licht = true), (s.qty = "4"), formTotal() - ((s.gen.licht = false), formTotal())) - 20) < 1e-9],
+  ...[["ohne", 5], ["mit", 9]].map(([licht, chf]) => { s.qty = "4"; s.gen.licht = licht; const a = formTotal(); s.gen.licht = ""; return [`Licht ${licht} Fernbedienung: ${chf} Franken pro Stück, im Formular gleich`, P.gesamt({ ...s.gen, licht }) - P.gesamt(s.gen) === chf && Math.abs(a - formTotal() - 4 * chf) < 1e-9]; }),
   ["Vase 10 cm höchstens 60 % von 20 cm", P.gesamt({ g: 56, h: 4.5 }) <= 0.6 * P.gesamt({ g: 198, h: 7 })],
 ]) { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${name}`); }
 process.exit(bad ? 1 : 0);
